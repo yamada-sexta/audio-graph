@@ -1,36 +1,131 @@
-## Usage
+# Soundbranch
 
-Those templates dependencies are maintained via [pnpm](https://pnpm.io) via `pnpm up -Lri`.
+A SolidJS graph editor for audio-supported brainstorming by blind and low-vision people. Keyboard navigation and editing work directly on graph nodes. Five experimental audio designs provide optional non-speech feedback. No LLM or backend is required.
 
-This is the reason you see a `pnpm-lock.yaml`. That being said, any package manager will work. This file can be safely removed once you clone a template.
+## Run
 
-```bash
-$ npm install # or pnpm install or yarn install
+Use Node.js 22.12+ (22.x), 24.x, or 26+ and pnpm 10.
+
+```sh
+pnpm install
+pnpm dev
 ```
 
-### Learn more on the [Solid Website](https://www.solidjs.com/) and come chat with us on our [Discord](https://discord.com/invite/solidjs)
+Open http://localhost:3000. The selected node receives focus immediately. Press an arrow key to move, **N** to add a node, or **?** for keyboard help. **New graph** starts empty; **Example** restores the sample. Both are undoable.
 
-## Available Scripts
+## Keyboard controls
 
-In the project directory, you can run:
+Graph commands apply while a node or the empty canvas is focused. Native text fields retain normal typing and undo behavior. With a screen reader, use focus or interaction mode to send these keys to the editor.
 
-### `npm run dev` or `npm start`
+| Key                                 | Action                                                                                                     |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| ↑ / ↓ / ← / →                       | Select the nearest node in that direction. Up/Down favors the same column; Left/Right favors the same row. |
+| Page Up / Page Down                 | Previous / next node in the complete node list, including disconnected nodes; wraps at either end.         |
+| Home / End                          | First / last node in that list.                                                                            |
+| N, Insert, Ctrl/⌘ Enter             | Add an independent node.                                                                                   |
+| Enter / F2                          | Rename the selected node.                                                                                  |
+| C, then navigation keys, then Enter | Connect the starting node to the selected target. Escape cancels.                                          |
+| L                                   | Open incident connections to review, follow, label, change directionality, or remove an edge.              |
+| Alt + arrows                        | Move the node 20 pixels without changing its edges. Add Shift for 80 pixels.                               |
+| Delete / Backspace                  | Confirm deletion of this node and its incident edges. Other nodes remain.                                  |
+| Ctrl/⌘ Z / Ctrl/⌘ Shift Z           | Undo / redo.                                                                                               |
+| Space                               | Describe the node and its connections; play its orientation cue if audio is enabled.                       |
+| 1–5                                 | Change audio design while retaining graph focus.                                                           |
+| Tab / Shift Tab                     | Move through editor controls. Only the selected graph node is in the Tab order.                            |
+| F6                                  | Return focus to the selected graph node from other controls.                                               |
+| F8                                  | Enable / disable audio.                                                                                    |
+| Escape                              | Close dialogs or cancel connection mode; otherwise stop audio and return to the graph.                     |
+| ?                                   | Open keyboard help outside text fields.                                                                    |
 
-Runs the app in the development mode.<br>
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+Arrow navigation follows canvas position independently of connectivity. **L → Go to connected node** follows a specific edge. The full node list remains reachable with Page Up/Down even when no node lies in an arrow direction. Native modal dialogs contain focus and return it to the selected node on closing. Labels, connection counts, directionality and operation results have text equivalents.
 
-The page will reload if you make edits.<br>
+## Graph data and editing
 
-### `npm run build`
+The model stores independent `nodes` and `edges` arrays. It supports cycles, multiple incoming connections, reciprocal edges, parallel edges, self-connections and disconnected nodes. There is no root, parent, subtree or acyclicity requirement. The canvas renders each edge, with arrowheads for directed edges.
 
-Builds the app for production to the `dist` folder.<br>
-It correctly bundles Solid in production mode and optimizes the build for the best performance.
+**C** creates an undirected edge between any two selected nodes, including the same node. In **L**, select an edge to edit its label or enable directionality from its stored source to target. To create a reverse edge, start another connection from the other node. Removing a connection preserves both endpoints. Deleting a node removes only that node and its incident edges.
 
-The build is minified and the filenames include the hashes.<br>
-Your app is ready to be deployed!
+## Audio designs
 
-## Deployment
+Press **F8** or **Enable audio** after each page load. Audio does not start automatically. Select a radio control or press **1–5** in the graph.
 
-You can deploy the `dist` folder to any static host provider (netlify, surge, now, etc.)
+| Design            | Mapping                                                                                                                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pitch position    | Vertical canvas position determines a pentatonic pitch: higher nodes sound higher, capped to ten steps.                                                                 |
+| Connection rhythm | One pulse per incident edge up to four; five or more uses three short pulses and one long pulse. An isolated node has one long low tone. A self-connection counts once. |
+| Node voices       | Each node retains one of four textures: round, hollow, bell or soft reed. Textures repeat across nodes and do not change when a node moves.                             |
+| Movement motifs   | Up rises, Down falls, Left uses two low notes, Right uses two high notes. Space provides position on demand.                                                            |
+| Quiet landmarks   | Navigation sounds only for isolated nodes and junctions with three or more incident edges. Space provides position on demand.                                           |
 
-## This project was created with the [Solid CLI](https://github.com/solidjs-community/solid-cli)
+All designs share boundary and edit-confirmation sounds. Web Audio synthesizes the cues; there are no downloaded audio assets. These mappings are research candidates, not validated accessibility findings.
+
+- **Non-speech cues** toggles synthesized feedback independently of text information.
+- **Volume** starts at 25%. **Cue delay** starts at 150 ms and ranges from 0–1,000 ms. Previews bypass the delay.
+- **Browser voice** is off by default. Leave it off with a screen reader to avoid duplicate speech. It uses browser/OS speech and separate system volume; some platform voices may use remote services.
+- **Stop audio now** cancels queued cues, tones and app speech. Disable audio for lasting silence.
+- Rapid navigation replaces stale playback. Changing settings and hiding the page stop playback. External screen-reader speech cannot be detected or synchronized; adjust delay as needed.
+
+## Saving and files
+
+The graph, selection and audio preferences autosave to local storage under `soundbranch.graph.v2`. Audio activation does not persist. Undo/redo retains 50 edits in memory and does not survive reloads.
+
+**Export JSON** downloads a portable version 2 graph. **Import JSON** validates the file before replacing the graph; import is undoable and keeps audio preferences. Invalid files leave the graph unchanged. Limits are 200 nodes, 1,000 edges, 160 characters per label, coordinates between −20,000 and 20,000, and 500 KB per imported file.
+
+```json
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "a", "label": "First idea", "x": 100, "y": 100, "voice": 0 },
+      { "id": "b", "label": "Second idea", "x": 380, "y": 100, "voice": 1 }
+    ],
+    "edges": [
+      {
+        "id": "ab",
+        "source": "a",
+        "target": "b",
+        "label": "Supports",
+        "directed": true
+      }
+    ]
+  },
+  "selectedId": "a"
+}
+```
+
+Version 1 files and previous browser saves are migrated into independent nodes and undirected edges. Their hierarchy is discarded after migration; all graph operations are available. The previous `soundbranch.workspace.v1` storage entry is retained as a backup.
+
+Graph content is not sent to an application server. Storage failures show an error while editing and export remain available. Export important graphs before clearing site storage.
+
+## Static deployment
+
+```sh
+pnpm build
+pnpm serve
+```
+
+Upload the contents of `dist/` to a static host. No runtime server, API key, environment variable or serverless function is needed. Relative asset paths support subdirectory hosting without routing rewrites. Use HTTPS in production; localhost works for development. Direct `file://` loading is unsupported.
+
+## Verification
+
+```sh
+pnpm typecheck
+pnpm test
+pnpm exec playwright install chromium
+pnpm test:e2e
+pnpm exec prettier --check .
+```
+
+Playwright builds and serves the production bundle on port 4173. Unit tests cover arbitrary graph topology, spatial navigation, editing, history, validation, migration, audio mappings and cancellation. `tests/keyboard.spec.ts` performs its interactions exclusively through keyboard events, with no clicks, scripted focus or field filling. Browser coverage also checks file round trips, legacy saves, audio activation, desktop/mobile layouts and axe accessibility checks.
+
+Automated checks do not establish screen-reader compatibility or audio intelligibility. Manual NVDA/Chrome and VoiceOver/Safari testing remains necessary and has not been performed in this environment.
+
+## Code
+
+- `src/model.ts`: graph state, mutations, spatial navigation, history and file validation/migration.
+- `src/components/GraphCanvas.tsx`: native node buttons, SVG edges, focus and scrolling.
+- `src/audio/designs.ts`: five cue mappings and settings.
+- `src/audio/player.ts`: synthesis, activation, cancellation and optional speech.
+- `src/App.tsx`: keyboard commands, dialogs, controls and local persistence.
+
+SolidJS is the only runtime dependency. Vite, TypeScript, Vitest, Playwright, axe and Prettier are development tools.

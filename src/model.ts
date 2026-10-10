@@ -1,0 +1,491 @@
+/** Graph topology is independent of layout, navigation, and audio settings. */
+export interface GraphNode {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  voice: number;
+}
+export interface GraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  label: string;
+  directed: boolean;
+}
+export interface Graph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+export interface EditorState {
+  graph: Graph;
+  selectedId: string;
+}
+export type Direction = "up" | "down" | "left" | "right";
+export const MAX_NODES = 200;
+export const MAX_EDGES = 1000;
+export const MAX_LABEL = 160;
+export const MAX_COORDINATE = 20000;
+
+export function findNode(graph: Graph, id: string): GraphNode {
+  const node = graph.nodes.find((node) => node.id === id);
+  if (!node) throw new Error("That node is no longer in the graph.");
+  return node;
+}
+export function incidentEdges(graph: Graph, id: string): GraphEdge[] {
+  return graph.edges.filter((edge) => edge.source === id || edge.target === id);
+}
+export function neighbors(graph: Graph, id: string): GraphNode[] {
+  const ids = new Set(
+    incidentEdges(graph, id).map((edge) =>
+      edge.source === id ? edge.target : edge.source,
+    ),
+  );
+  return graph.nodes.filter((node) => ids.has(node.id));
+}
+export function describeNode(graph: Graph, id: string): string {
+  const node = findNode(graph, id);
+  const connections = incidentEdges(graph, id);
+  return `${node.label}. Node ${graph.nodes.findIndex((n) => n.id === id) + 1} of ${graph.nodes.length}. ${connections.length} ${connections.length === 1 ? "connection" : "connections"}.`;
+}
+export function describeEdge(
+  graph: Graph,
+  edge: GraphEdge,
+  fromId: string,
+): string {
+  const other = findNode(
+    graph,
+    edge.source === fromId ? edge.target : edge.source,
+  );
+  const direction =
+    edge.source === edge.target
+      ? "Self connection"
+      : edge.directed
+        ? edge.source === fromId
+          ? "Outgoing to"
+          : "Incoming from"
+        : "Connected to";
+  return `${direction} ${other.label}${edge.label ? `: ${edge.label}` : ""}`;
+}
+
+/** Spatial navigation is independent of edges. This permits moving between
+ * visually adjacent nodes even when they are not directly connected. */
+export function spatialNeighbor(
+  graph: Graph,
+  id: string,
+  direction: Direction,
+): GraphNode | undefined {
+  const origin = findNode(graph, id);
+  return graph.nodes
+    .filter((node) => node.id !== id)
+    .map((node) => {
+      const dx = node.x - origin.x,
+        dy = node.y - origin.y;
+      const forward =
+        direction === "right"
+          ? dx
+          : direction === "left"
+            ? -dx
+            : direction === "down"
+              ? dy
+              : -dy;
+      const cross =
+        direction === "up" || direction === "down"
+          ? Math.abs(dx)
+          : Math.abs(dy);
+      return { node, forward, cross, score: forward + cross * 4 };
+    })
+    .filter(
+      (candidate) =>
+        candidate.forward > 1 && candidate.cross <= candidate.forward * 2,
+    )
+    .sort((a, b) => a.score - b.score || a.node.id.localeCompare(b.node.id))[0]
+    ?.node;
+}
+
+export function exampleGraph(): EditorState {
+  const graph: Graph = {
+    nodes: [
+      {
+        id: "gathering",
+        label: "Neighborhood gathering",
+        x: 380,
+        y: 260,
+        voice: 0,
+      },
+      { id: "stories", label: "Share stories", x: 100, y: 100, voice: 1 },
+      { id: "music", label: "Music circle", x: 380, y: 100, voice: 2 },
+      { id: "mural", label: "Community mural", x: 660, y: 100, voice: 3 },
+      { id: "table", label: "Community table", x: 100, y: 260, voice: 0 },
+      { id: "access", label: "Accessible spaces", x: 660, y: 260, voice: 1 },
+      { id: "quiet", label: "Quiet corner", x: 100, y: 420, voice: 2 },
+      {
+        id: "welcome",
+        label: "Welcome new neighbors",
+        x: 380,
+        y: 420,
+        voice: 3,
+      },
+      { id: "seeds", label: "Seed exchange", x: 660, y: 420, voice: 0 },
+    ],
+    edges: [
+      {
+        id: "e1",
+        source: "gathering",
+        target: "stories",
+        label: "",
+        directed: false,
+      },
+      {
+        id: "e2",
+        source: "gathering",
+        target: "music",
+        label: "",
+        directed: false,
+      },
+      {
+        id: "e3",
+        source: "music",
+        target: "mural",
+        label: "Collaborate",
+        directed: true,
+      },
+      {
+        id: "e4",
+        source: "mural",
+        target: "gathering",
+        label: "Inspire",
+        directed: true,
+      },
+      {
+        id: "e5",
+        source: "gathering",
+        target: "table",
+        label: "",
+        directed: false,
+      },
+      {
+        id: "e6",
+        source: "table",
+        target: "quiet",
+        label: "",
+        directed: false,
+      },
+      {
+        id: "e7",
+        source: "quiet",
+        target: "access",
+        label: "",
+        directed: false,
+      },
+      {
+        id: "e8",
+        source: "access",
+        target: "welcome",
+        label: "",
+        directed: false,
+      },
+      {
+        id: "e9",
+        source: "welcome",
+        target: "gathering",
+        label: "",
+        directed: false,
+      },
+      {
+        id: "e10",
+        source: "seeds",
+        target: "welcome",
+        label: "",
+        directed: false,
+      },
+      {
+        id: "e11",
+        source: "table",
+        target: "seeds",
+        label: "Share",
+        directed: true,
+      },
+    ],
+  };
+  return { graph, selectedId: "gathering" };
+}
+export function blankGraph(): EditorState {
+  return { graph: { nodes: [], edges: [] }, selectedId: "" };
+}
+
+export type Edit =
+  | { type: "add-node"; node: GraphNode }
+  | { type: "rename-node"; id: string; label: string }
+  | { type: "delete-node"; id: string }
+  | { type: "move-node"; id: string; x: number; y: number }
+  | { type: "add-edge"; edge: GraphEdge }
+  | { type: "edit-edge"; id: string; label: string; directed: boolean }
+  | { type: "delete-edge"; id: string };
+
+function validLabel(label: string, optional = false) {
+  const value = label.trim();
+  if ((!optional && !value) || value.length > MAX_LABEL)
+    throw new Error(`Use ${optional ? "up to" : "1–"}${MAX_LABEL} characters.`);
+  return value;
+}
+function validCoordinates(x: number, y: number) {
+  if (![x, y].every((n) => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE))
+    throw new Error(
+      `Positions must be between -${MAX_COORDINATE} and ${MAX_COORDINATE}.`,
+    );
+}
+export function editGraph(current: EditorState, edit: Edit): EditorState {
+  const state = structuredClone(current);
+  const graph = state.graph;
+  switch (edit.type) {
+    case "add-node": {
+      if (graph.nodes.length >= MAX_NODES)
+        throw new Error(`This prototype supports ${MAX_NODES} nodes.`);
+      if (graph.nodes.some((n) => n.id === edit.node.id))
+        throw new Error("Node IDs must be unique.");
+      validCoordinates(edit.node.x, edit.node.y);
+      graph.nodes.push({ ...edit.node, label: validLabel(edit.node.label) });
+      state.selectedId = edit.node.id;
+      break;
+    }
+    case "rename-node":
+      findNode(graph, edit.id).label = validLabel(edit.label);
+      break;
+    case "delete-node": {
+      const index = graph.nodes.findIndex((n) => n.id === edit.id);
+      if (index < 0) throw new Error("That node is no longer in the graph.");
+      graph.nodes.splice(index, 1);
+      graph.edges = graph.edges.filter(
+        (e) => e.source !== edit.id && e.target !== edit.id,
+      );
+      if (state.selectedId === edit.id)
+        state.selectedId =
+          graph.nodes[Math.min(index, graph.nodes.length - 1)]?.id ?? "";
+      break;
+    }
+    case "move-node": {
+      validCoordinates(edit.x, edit.y);
+      Object.assign(findNode(graph, edit.id), { x: edit.x, y: edit.y });
+      break;
+    }
+    case "add-edge": {
+      if (graph.edges.length >= MAX_EDGES)
+        throw new Error(`This prototype supports ${MAX_EDGES} connections.`);
+      findNode(graph, edit.edge.source);
+      findNode(graph, edit.edge.target);
+      if (graph.edges.some((e) => e.id === edit.edge.id))
+        throw new Error("Connection IDs must be unique.");
+      // Cycles, self-loops, parallel edges and shared destinations are all valid.
+      graph.edges.push({
+        ...edit.edge,
+        label: validLabel(edit.edge.label, true),
+      });
+      break;
+    }
+    case "edit-edge": {
+      const edge = graph.edges.find((e) => e.id === edit.id);
+      if (!edge) throw new Error("That connection no longer exists.");
+      edge.label = validLabel(edit.label, true);
+      edge.directed = edit.directed;
+      break;
+    }
+    case "delete-edge": {
+      if (!graph.edges.some((e) => e.id === edit.id))
+        throw new Error("That connection no longer exists.");
+      graph.edges = graph.edges.filter((e) => e.id !== edit.id);
+      break;
+    }
+  }
+  return state;
+}
+
+/** Find free space without changing graph topology. */
+export function newNodePosition(
+  graph: Graph,
+  selectedId: string,
+): { x: number; y: number } {
+  const origin = graph.nodes.find((n) => n.id === selectedId) ?? {
+    x: 100,
+    y: 100,
+  };
+  for (let ring = 0; ring < 30; ring++) {
+    for (const [dx, dy] of [
+      [280, 0],
+      [0, 160],
+      [-280, 0],
+      [0, -160],
+    ]) {
+      const x = origin.x + dx * (ring + 1),
+        y = origin.y + dy * (ring + 1);
+      if (
+        Math.abs(x) <= MAX_COORDINATE &&
+        Math.abs(y) <= MAX_COORDINATE &&
+        !graph.nodes.some(
+          (n) => Math.abs(n.x - x) < 230 && Math.abs(n.y - y) < 90,
+        )
+      )
+        return { x, y };
+    }
+  }
+  return { x: 100, y: 100 };
+}
+
+export interface HistoryState {
+  past: EditorState[];
+  present: EditorState;
+  future: EditorState[];
+}
+export function commit(
+  history: HistoryState,
+  present: EditorState,
+): HistoryState {
+  return {
+    past: [...history.past.slice(-49), structuredClone(history.present)],
+    present,
+    future: [],
+  };
+}
+export function undo(history: HistoryState): HistoryState {
+  return !history.past.length
+    ? history
+    : {
+        past: history.past.slice(0, -1),
+        present: structuredClone(history.past.at(-1)!),
+        future: [structuredClone(history.present), ...history.future],
+      };
+}
+export function redo(history: HistoryState): HistoryState {
+  return !history.future.length
+    ? history
+    : {
+        past: [...history.past, structuredClone(history.present)],
+        present: structuredClone(history.future[0]),
+        future: history.future.slice(1),
+      };
+}
+export function exportGraph(state: EditorState): string {
+  return JSON.stringify({ version: 2, ...state }, null, 2);
+}
+
+export function importGraph(text: string): EditorState {
+  if (text.length > 500_000)
+    throw new Error("Choose a graph file smaller than 500 KB.");
+  let data: any;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("This file is not valid JSON.");
+  }
+  if (data?.version === 1) return migrateTree(data);
+  if (
+    !data ||
+    data.version !== 2 ||
+    !Array.isArray(data.graph?.nodes) ||
+    !Array.isArray(data.graph?.edges)
+  )
+    throw new Error(
+      "Choose a version 2 Soundbranch graph or a legacy version 1 map.",
+    );
+  if (
+    data.graph.nodes.length > MAX_NODES ||
+    data.graph.edges.length > MAX_EDGES
+  )
+    throw new Error(
+      `Graphs support up to ${MAX_NODES} nodes and ${MAX_EDGES} connections.`,
+    );
+  const ids = new Set<string>();
+  const edgeIds = new Set<string>();
+  function id(value: unknown, seen: Set<string>) {
+    if (
+      typeof value !== "string" ||
+      !value ||
+      value.length > 100 ||
+      seen.has(value)
+    )
+      throw new Error("Every node and connection needs a unique valid ID.");
+    seen.add(value);
+    return value;
+  }
+  const graph: Graph = {
+    nodes: data.graph.nodes.map((n: any, i: number): GraphNode => {
+      if (!n || typeof n.label !== "string")
+        throw new Error("Every node needs a label.");
+      validCoordinates(n.x, n.y);
+      if (
+        n.voice !== undefined &&
+        (!Number.isInteger(n.voice) || n.voice < 0 || n.voice > 3)
+      )
+        throw new Error("Voices must be numbered 0–3.");
+      return {
+        id: id(n.id, ids),
+        label: validLabel(n.label),
+        x: n.x,
+        y: n.y,
+        voice: n.voice ?? i % 4,
+      };
+    }),
+    edges: [],
+  };
+  graph.edges = data.graph.edges.map((e: any): GraphEdge => {
+    if (!e || !ids.has(e.source) || !ids.has(e.target))
+      throw new Error("Every connection must reference existing nodes.");
+    if (typeof e.directed !== "boolean" || typeof e.label !== "string")
+      throw new Error("Connections need a label and a directed flag.");
+    return {
+      id: id(e.id, edgeIds),
+      source: e.source,
+      target: e.target,
+      label: validLabel(e.label, true),
+      directed: e.directed,
+    };
+  });
+  return {
+    graph,
+    selectedId: ids.has(data.selectedId)
+      ? data.selectedId
+      : (graph.nodes[0]?.id ?? ""),
+  };
+}
+
+/** Read-only compatibility adapter. Version 1 hierarchy is discarded after import. */
+function migrateTree(data: any): EditorState {
+  const graph: Graph = { nodes: [], edges: [] };
+  const seen = new Set<string>();
+  function visit(node: any, parentId: string | undefined, depth: number) {
+    if (depth > 20 || graph.nodes.length >= MAX_NODES)
+      throw new Error("The legacy map exceeds the prototype limits.");
+    if (
+      !node ||
+      typeof node.id !== "string" ||
+      !node.id ||
+      node.id.length > 100 ||
+      seen.has(node.id) ||
+      typeof node.label !== "string" ||
+      !Array.isArray(node.children)
+    )
+      throw new Error("The legacy map contains an invalid node.");
+    seen.add(node.id);
+    graph.nodes.push({
+      id: node.id,
+      label: validLabel(node.label),
+      x: 100 + depth * 280,
+      y: 100 + graph.nodes.length * 100,
+      voice: graph.nodes.length % 4,
+    });
+    if (parentId)
+      graph.edges.push({
+        id: `legacy-${graph.edges.length}`,
+        source: parentId,
+        target: node.id,
+        label: "",
+        directed: false,
+      });
+    node.children.forEach((child: unknown) => visit(child, node.id, depth + 1));
+  }
+  visit(data.root, undefined, 0);
+  return {
+    graph,
+    selectedId: seen.has(data.selectedId) ? data.selectedId : graph.nodes[0].id,
+  };
+}

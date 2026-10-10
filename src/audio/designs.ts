@@ -1,0 +1,146 @@
+import type { Direction } from "../model";
+export type VariantId = "pitch" | "rhythm" | "timbre" | "movement" | "quiet";
+export const designs: { id: VariantId; name: string; guide: string }[] = [
+  {
+    id: "pitch",
+    name: "Pitch position",
+    guide:
+      "Higher nodes sound higher. Pitch follows vertical position on the graph, not hierarchy. Positions outside the ten-step range share an endpoint tone.",
+  },
+  {
+    id: "rhythm",
+    name: "Connection rhythm",
+    guide:
+      "One pulse per connection, up to four. Five or more connections use three short pulses and one long pulse. An isolated node has one long low tone.",
+  },
+  {
+    id: "timbre",
+    name: "Node voices",
+    guide:
+      "Nodes receive one of four stable textures: round, hollow, bell, or soft reed. The texture stays with the node when it moves. Textures repeat.",
+  },
+  {
+    id: "movement",
+    name: "Movement motifs",
+    guide:
+      "Up: rising pair. Down: falling pair. Left: two lower notes. Right: two higher notes. Space repeats the selected node’s position.",
+  },
+  {
+    id: "quiet",
+    name: "Quiet landmarks",
+    guide:
+      "Navigation sounds only at isolated nodes or junctions with at least three connections. Space gives position on demand. Edits and boundaries still have sounds.",
+  },
+];
+export interface CueEvent {
+  kind: "navigate" | "boundary" | "edit" | "orient";
+  pitchStep: number;
+  connections: number;
+  voice: number;
+  direction?: Direction;
+}
+export interface Tone {
+  frequency: number;
+  start: number;
+  duration: number;
+  wave: OscillatorType;
+  gain: number;
+  endFrequency?: number;
+}
+export interface AudioSettings {
+  variant: VariantId;
+  volume: number;
+  delay: number;
+  cues: boolean;
+  voice: boolean;
+}
+export const defaultSettings: AudioSettings = {
+  variant: "pitch",
+  volume: 25,
+  delay: 150,
+  cues: true,
+  voice: false,
+};
+export function readSettings(value: unknown): AudioSettings {
+  const s = (
+    value && typeof value === "object" ? value : {}
+  ) as Partial<AudioSettings>;
+  return {
+    variant: designs.some((d) => d.id === s.variant) ? s.variant! : "pitch",
+    volume:
+      typeof s.volume === "number" && Number.isFinite(s.volume)
+        ? Math.max(0, Math.min(100, s.volume))
+        : 25,
+    delay:
+      typeof s.delay === "number" && Number.isFinite(s.delay)
+        ? Math.max(0, Math.min(1000, s.delay))
+        : 150,
+    cues: typeof s.cues === "boolean" ? s.cues : true,
+    voice: typeof s.voice === "boolean" ? s.voice : false,
+  };
+}
+const tone = (
+  frequency: number,
+  start = 0,
+  duration = 0.12,
+  wave: OscillatorType = "sine",
+  gain = 0.65,
+): Tone => ({ frequency, start, duration, wave, gain });
+export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
+  const steps = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+  const frequency =
+    261.63 *
+    2 ** (steps[Math.max(0, Math.min(10, Math.round(event.pitchStep)))] / 12);
+  if (event.kind === "boundary")
+    return [{ ...tone(180, 0, 0.16, "triangle", 0.55), endFrequency: 120 }];
+  if (event.kind === "edit")
+    return [tone(523.25, 0, 0.09), tone(659.25, 0.11, 0.14)];
+  if (variant === "pitch") return [tone(frequency)];
+  if (variant === "rhythm") {
+    if (!event.connections) return [tone(220, 0, 0.22)];
+    if (event.connections > 4)
+      return [0, 0.09, 0.18]
+        .map((t) => tone(440, t, 0.05))
+        .concat(tone(440, 0.32, 0.16));
+    return Array.from({ length: event.connections }, (_, i) =>
+      tone(440, i * 0.12, 0.06),
+    );
+  }
+  if (variant === "timbre") {
+    switch (event.voice) {
+      case 0:
+        return [tone(392, 0, 0.17)];
+      case 1:
+        return [tone(392, 0, 0.17, "triangle", 0.7)];
+      case 2:
+        return [
+          tone(392, 0, 0.2, "sine", 0.5),
+          tone(784, 0, 0.1, "sine", 0.18),
+        ];
+      default:
+        return [
+          tone(392, 0, 0.17, "sine", 0.48),
+          tone(1176, 0, 0.17, "sine", 0.13),
+        ];
+    }
+  }
+  if (variant === "movement") {
+    if (event.kind === "orient" || !event.direction)
+      return [tone(frequency, 0, 0.08), tone(frequency, 0.13, 0.1)];
+    switch (event.direction) {
+      case "up":
+        return [tone(392, 0, 0.08), tone(523.25, 0.12, 0.1)];
+      case "down":
+        return [tone(523.25, 0, 0.08), tone(392, 0.12, 0.1)];
+      case "left":
+        return [tone(329.63, 0, 0.07), tone(329.63, 0.12, 0.07)];
+      case "right":
+        return [tone(523.25, 0, 0.07), tone(523.25, 0.12, 0.07)];
+    }
+  }
+  if (event.kind === "orient") return [tone(frequency, 0, 0.2)];
+  if (!event.connections) return [tone(220, 0, 0.18)];
+  if (event.connections >= 3)
+    return [tone(329.63, 0, 0.12), tone(493.88, 0.15, 0.18, "sine", 0.45)];
+  return [];
+}
