@@ -9,6 +9,7 @@ import {
 const event: CueEvent = {
   kind: "navigate",
   pitchStep: 3,
+  panStep: 0,
   connections: 3,
   voice: 2,
   direction: "up",
@@ -25,6 +26,18 @@ describe("graph audio designs", () => {
     ).toBeGreaterThan(cueFor("pitch", event)[0].frequency);
     expect(cueFor("pitch", { ...event, pitchStep: 20 })).toEqual(
       cueFor("pitch", { ...event, pitchStep: 10 }),
+    );
+  });
+  it("maps horizontal position to stereo pan, capped short of hard left/right", () => {
+    expect(cueFor("pitch", { ...event, panStep: -2 })[0].pan).toBeLessThan(0);
+    expect(cueFor("pitch", { ...event, panStep: 2 })[0].pan).toBeGreaterThan(0);
+    expect(cueFor("pitch", { ...event, panStep: 0 })[0].pan).toBe(0);
+    expect(cueFor("pitch", { ...event, panStep: 20 })).toEqual(
+      cueFor("pitch", { ...event, panStep: 4 }),
+    );
+    expect(cueFor("pitch", { ...event, panStep: 4 })[0].pan).toBeLessThan(1);
+    expect(cueFor("pitch", { ...event, panStep: 2 })[0].frequency).toBe(
+      cueFor("pitch", event)[0].frequency,
     );
   });
   it("maps rhythm to connection count, including isolated nodes", () => {

@@ -121,6 +121,7 @@ export default function App() {
       {
         kind,
         pitchStep: node ? Math.round(10 - node.y / 80) : 4,
+        panStep: node ? Math.round((node.x - 380) / 140) : 0,
         connections: node ? incidentEdges(graph(), node.id).length : 0,
         voice: node?.voice ?? 0,
         direction,
@@ -368,6 +369,7 @@ export default function App() {
       {
         kind,
         pitchStep: previewValue() + 3,
+        panStep: previewValue() - 2,
         connections: previewValue(),
         voice: previewValue() % 4,
         direction: "up",
