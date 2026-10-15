@@ -49,13 +49,13 @@ The model stores independent `nodes` and `edges` arrays. It supports cycles, mul
 
 Press **F8** or **Enable audio** after each page load. Audio does not start automatically. Select a radio control or press **1–5** in the graph.
 
-| Design            | Mapping                                                                                                                                                                 |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pitch position    | Vertical canvas position determines a pentatonic pitch: higher nodes sound higher, capped to ten steps.                                                                 |
-| Connection rhythm | One pulse per incident edge up to four; five or more uses three short pulses and one long pulse. An isolated node has one long low tone. A self-connection counts once. |
-| Node voices       | Each node retains one of four textures: round, hollow, bell or soft reed. Textures repeat across nodes and do not change when a node moves.                             |
-| Movement motifs   | Up rises, Down falls, Left uses two low notes, Right uses two high notes. Space provides position on demand.                                                            |
-| Quiet landmarks   | Navigation sounds only for isolated nodes and junctions with three or more incident edges. Space provides position on demand.                                           |
+| Design            | Mapping                                                                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pitch position    | Vertical canvas position determines a pentatonic pitch: higher nodes sound higher, capped to ten steps. Horizontal position sets stereo pan, capped short of hard left/right. |
+| Connection rhythm | One pulse per incident edge up to four; five or more uses three short pulses and one long pulse. An isolated node has one long low tone. A self-connection counts once.       |
+| Node voices       | Each node retains one of four textures: round, hollow, bell or soft reed. Textures repeat across nodes and do not change when a node moves.                                   |
+| Movement motifs   | Up rises, Down falls, Left uses two low notes, Right uses two high notes. Space provides position on demand.                                                                  |
+| Quiet landmarks   | Navigation sounds only for isolated nodes and junctions with three or more incident edges. Space provides position on demand.                                                 |
 
 All designs share boundary and edit-confirmation sounds. Web Audio synthesizes the cues; there are no downloaded audio assets. These mappings are research candidates, not validated accessibility findings.
 

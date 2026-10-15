@@ -5,7 +5,7 @@ export const designs: { id: VariantId; name: string; guide: string }[] = [
     id: "pitch",
     name: "Pitch position",
     guide:
-      "Higher nodes sound higher. Pitch follows vertical position on the graph, not hierarchy. Positions outside the ten-step range share an endpoint tone.",
+      "Higher nodes sound higher; nodes further left or right sound from that side. Pitch follows vertical position and stereo pan follows horizontal position on the graph, not hierarchy. Positions outside the range share an endpoint tone or side.",
   },
   {
     id: "rhythm",
@@ -35,6 +35,8 @@ export const designs: { id: VariantId; name: string; guide: string }[] = [
 export interface CueEvent {
   kind: "navigate" | "boundary" | "edit" | "orient";
   pitchStep: number;
+  /** Horizontal position step, -4 (far left) to 4 (far right). */
+  panStep: number;
   connections: number;
   voice: number;
   direction?: Direction;
@@ -46,6 +48,8 @@ export interface Tone {
   wave: OscillatorType;
   gain: number;
   endFrequency?: number;
+  /** Stereo position, -1 (left) to 1 (right). Omitted cues play centred. */
+  pan?: number;
 }
 export interface AudioSettings {
   variant: VariantId;
@@ -91,11 +95,18 @@ export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
   const frequency =
     261.63 *
     2 ** (steps[Math.max(0, Math.min(10, Math.round(event.pitchStep)))] / 12);
+  // Stop short of hard left/right, which is fatiguing on headphones.
+  const pan = Math.max(-4, Math.min(4, Math.round(event.panStep))) * 0.2;
+  // Position tones carry both axes: pitch for vertical, pan for horizontal.
+  const at = (...args: Parameters<typeof tone>): Tone => ({
+    ...tone(...args),
+    pan,
+  });
   if (event.kind === "boundary")
     return [{ ...tone(180, 0, 0.16, "triangle", 0.55), endFrequency: 120 }];
   if (event.kind === "edit")
     return [tone(523.25, 0, 0.09), tone(659.25, 0.11, 0.14)];
-  if (variant === "pitch") return [tone(frequency)];
+  if (variant === "pitch") return [at(frequency)];
   if (variant === "rhythm") {
     if (!event.connections) return [tone(220, 0, 0.22)];
     if (event.connections > 4)
@@ -126,7 +137,7 @@ export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
   }
   if (variant === "movement") {
     if (event.kind === "orient" || !event.direction)
-      return [tone(frequency, 0, 0.08), tone(frequency, 0.13, 0.1)];
+      return [at(frequency, 0, 0.08), at(frequency, 0.13, 0.1)];
     switch (event.direction) {
       case "up":
         return [tone(392, 0, 0.08), tone(523.25, 0.12, 0.1)];
@@ -138,7 +149,7 @@ export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
         return [tone(523.25, 0, 0.07), tone(523.25, 0.12, 0.07)];
     }
   }
-  if (event.kind === "orient") return [tone(frequency, 0, 0.2)];
+  if (event.kind === "orient") return [at(frequency, 0, 0.2)];
   if (!event.connections) return [tone(220, 0, 0.18)];
   if (event.connections >= 3)
     return [tone(329.63, 0, 0.12), tone(493.88, 0.15, 0.18, "sine", 0.45)];

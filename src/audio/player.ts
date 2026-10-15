@@ -124,12 +124,22 @@ export class AudioPlayer {
       envelope.gain.linearRampToValueAtTime(tone.gain, start + 0.008);
       envelope.gain.exponentialRampToValueAtTime(0.001, start + tone.duration);
       oscillator.connect(envelope);
-      envelope.connect(this.master!);
+      // StereoPannerNode is missing from some older browsers; play centred there.
+      const panner =
+        tone.pan && context.createStereoPanner
+          ? context.createStereoPanner()
+          : undefined;
+      if (panner) {
+        panner.pan.setValueAtTime(tone.pan!, start);
+        envelope.connect(panner);
+        panner.connect(this.master!);
+      } else envelope.connect(this.master!);
       this.active.add(oscillator);
       oscillator.onended = () => {
         this.active.delete(oscillator);
         oscillator.disconnect();
         envelope.disconnect();
+        panner?.disconnect();
       };
       oscillator.start(start);
       oscillator.stop(start + tone.duration + 0.01);

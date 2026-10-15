@@ -4,11 +4,13 @@ import { defaultSettings, type CueEvent } from "./designs";
 const event: CueEvent = {
   kind: "navigate",
   pitchStep: 1,
+  panStep: 0,
   connections: 2,
   voice: 0,
 };
 let started: number;
 let stopped: number;
+let pans: number[];
 const parameter = () => ({
   setTargetAtTime: vi.fn(),
   setValueAtTime: vi.fn(),
@@ -23,6 +25,13 @@ class FakeContext {
   close = vi.fn(async () => {});
   createGain() {
     return { gain: parameter(), connect() {}, disconnect() {} };
+  }
+  createStereoPanner() {
+    return {
+      pan: { ...parameter(), setValueAtTime: (v: number) => pans.push(v) },
+      connect() {},
+      disconnect() {},
+    };
   }
   createOscillator() {
     return {
@@ -43,6 +52,7 @@ class FakeContext {
 beforeEach(() => {
   started = 0;
   stopped = 0;
+  pans = [];
   vi.useFakeTimers();
   vi.stubGlobal("AudioContext", FakeContext);
 });
@@ -64,6 +74,17 @@ describe("playback scheduling", () => {
     player.play({ ...event, pitchStep: 2 }, defaultSettings);
     vi.runAllTimers();
     expect(started).toBe(1);
+  });
+  it("pans position cues and leaves centred cues unpanned", async () => {
+    const player = new AudioPlayer(vi.fn());
+    await player.enable(25);
+    player.play({ ...event, panStep: -3 }, defaultSettings);
+    vi.runAllTimers();
+    expect(pans).toHaveLength(1);
+    expect(pans[0]).toBeLessThan(0);
+    player.play({ ...event, panStep: 0 }, defaultSettings);
+    vi.runAllTimers();
+    expect(pans).toHaveLength(1);
   });
   it("cancels pending cues and running oscillators", async () => {
     const player = new AudioPlayer(vi.fn());
