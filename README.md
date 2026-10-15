@@ -60,7 +60,7 @@ Press **F8** or **Enable audio** after each page load. Audio does not start auto
 All designs share boundary and edit-confirmation sounds. Web Audio synthesizes the cues; there are no downloaded audio assets. These mappings are research candidates, not validated accessibility findings.
 
 - **Non-speech cues** toggles synthesized feedback independently of text information.
-- **Volume** starts at 25%. **Cue delay** starts at 150 ms and ranges from 0–1,000 ms. Previews bypass the delay.
+- **Volume** starts at 70%. **Cue delay** starts at 150 ms and ranges from 0–1,000 ms. Previews bypass the delay.
 - **Browser voice** is off by default. Leave it off with a screen reader to avoid duplicate speech. It uses browser/OS speech and separate system volume; some platform voices may use remote services.
 - **Stop audio now** cancels queued cues, tones and app speech. Disable audio for lasting silence.
 - Rapid navigation replaces stale playback. Changing settings and hiding the page stop playback. External screen-reader speech cannot be detected or synchronized; adjust delay as needed.

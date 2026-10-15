@@ -35,7 +35,8 @@ export class AudioPlayer {
   setVolume(volume: number) {
     if (this.context && this.master)
       this.master.gain.setTargetAtTime(
-        (Math.max(0, Math.min(100, volume)) / 100) * 0.24,
+        // Full scale at 100%: the loudest cue sums to under 0.7, so no clipping.
+        Math.max(0, Math.min(100, volume)) / 100,
         this.context.currentTime,
         0.015,
       );

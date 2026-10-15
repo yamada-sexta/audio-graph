@@ -60,7 +60,7 @@ export interface AudioSettings {
 }
 export const defaultSettings: AudioSettings = {
   variant: "pitch",
-  volume: 25,
+  volume: 70,
   delay: 150,
   cues: true,
   voice: false,
@@ -74,7 +74,7 @@ export function readSettings(value: unknown): AudioSettings {
     volume:
       typeof s.volume === "number" && Number.isFinite(s.volume)
         ? Math.max(0, Math.min(100, s.volume))
-        : 25,
+        : 70,
     delay:
       typeof s.delay === "number" && Number.isFinite(s.delay)
         ? Math.max(0, Math.min(1000, s.delay))
