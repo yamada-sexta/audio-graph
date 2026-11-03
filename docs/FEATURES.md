@@ -58,6 +58,8 @@ The comparison set is:
 
 ### Audio
 
+Node audio icons are optional identity sounds assigned through the selected node’s Audio icon control. Six synthesized presets vary instrument texture, pitch, loudness, attack, duration and rhythm. Preview with I or Preview icon. Icons play before degree cues, persist in graph JSON, and support undo; the example graph assigns four demo icons.
+
 | Feature                         | Notes                                                                                                                                                                                                                                                                                                               |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Three degree designs (keys 1–3) | Two tones encode incoming/outgoing counts by pitch; Counted sounds plays exact low/high counts; Counted sounds + separator uses identical count sounds around one unpitched noise marker. Each undirected edge counts once in both incoming and outgoing.                                                           |

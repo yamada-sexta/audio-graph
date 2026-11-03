@@ -27,6 +27,7 @@ Editing commands apply while a node or the empty canvas is focused. Arrow keys a
 | C, then navigation keys, then Enter | Connect the starting node to the selected target. Escape cancels.                                          |
 | L                                   | Open incident connections to review, follow, label, change directionality, or remove an edge.              |
 | Alt + arrows                        | Move the node 20 pixels without changing its edges. Add Shift for 80 pixels. Reports layout changes.       |
+| I                                   | Preview the selected node’s audio icon.                                                                    |
 | O                                   | Look around: connected nodes by clock direction (12 is up), with a spatial sound sweep.                    |
 | A                                   | Check layout: count overlapping nodes and crossing lines, and name the node with the most problems.        |
 | Delete / Backspace                  | Confirm deletion of this node and its incident edges. Other nodes remain.                                  |
@@ -45,6 +46,21 @@ Clicking or tapping empty canvas space selects the nearest node, including after
 The model stores independent `nodes` and `edges` arrays. It supports cycles, multiple incoming connections, reciprocal edges, parallel edges, self-connections and disconnected nodes. There is no root, parent, subtree or acyclicity requirement. The canvas renders each edge, with arrowheads for directed edges.
 
 **C** creates a directed edge from the starting node to the target, including the same node. In **L**, edit its label or turn off directionality for an undirected connection. To create a reverse edge, start another connection from the other node. Removing a connection preserves both endpoints. Deleting a node removes only that node and its incident edges.
+
+## Node audio icons
+
+Select a node and choose an **Audio icon** preset. Choosing a preset previews it; **Preview icon** or **I** repeats it. The icon plays before the selected node’s connection-count cue. Assignments support undo, autosave and JSON import/export. **No additional icon** clears the assignment.
+
+| Preset         | Sound                                                                   |
+| -------------- | ----------------------------------------------------------------------- |
+| Soft bell      | Quiet, high bell with a long, shimmering decay.                         |
+| Wood block     | Low, short knock with a dry noise attack.                               |
+| Plucked string | Medium-low triangle-wave pluck with a quick attack and stronger volume. |
+| Warm reed      | Middle-pitched reed with a slower swell and longer duration.            |
+| Rising chime   | Three bright notes rising in pitch.                                     |
+| Soft drum      | Deep falling-pitch thump with a short noise layer.                      |
+
+Load **Example** to try icons on Music circle (Plucked string), Community mural (Rising chime), Community table (Wood block) and Quiet corner (Soft bell). Other nodes have no additional icon. The presets use Web Audio synthesis, including harmonics, different waveforms, noise, envelopes, pitches, levels and timings; no sound files are downloaded.
 
 ## Layout and connectivity feedback
 
@@ -87,7 +103,14 @@ The graph, selection and audio preferences autosave to local storage under `soun
   "version": 2,
   "graph": {
     "nodes": [
-      { "id": "a", "label": "First idea", "x": 100, "y": 100, "voice": 0 },
+      {
+        "id": "a",
+        "label": "First idea",
+        "x": 100,
+        "y": 100,
+        "voice": 0,
+        "audioIcon": "bell"
+      },
       { "id": "b", "label": "Second idea", "x": 380, "y": 100, "voice": 1 }
     ],
     "edges": [
@@ -136,6 +159,7 @@ Automated checks do not establish screen-reader compatibility or audio intelligi
 - `src/model.ts`: graph state, mutations, spatial navigation, history and file validation/migration.
 - `src/components/GraphCanvas.tsx`: native node buttons, SVG edges, nearest-node pointer selection, focus and scrolling.
 - `src/audio/designs.ts`: three degree mappings, directional sweeps, shared cues and settings.
+- `src/audio/icons.ts`: optional per-node sound presets and sequencing.
 - `src/audio/player.ts`: synthesis, activation, cancellation and optional speech.
 - `src/App.tsx`: keyboard commands, dialogs, controls and local persistence.
 
