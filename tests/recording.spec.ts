@@ -26,6 +26,10 @@ test("records while holding R, saves to the starting node, persists and supports
     };
   });
   await page.goto("/");
+  await page.keyboard.press("F8");
+  await expect(
+    page.getByRole("status", { name: "Editor status" }),
+  ).toHaveText("Audio enabled.");
   await page.getByRole("button", { name: "Start editing" }).click();
   await page.keyboard.down("r");
   const stop = page.getByRole("button", {
