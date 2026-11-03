@@ -3,13 +3,15 @@ import {
   cueFor,
   defaultSettings,
   designs,
+  positionSteps,
   readSettings,
+  sweepTones,
   type CueEvent,
 } from "./designs";
 const event: CueEvent = { kind: "navigate", incoming: 2, outgoing: 3 };
 describe("incoming and outgoing sound designs", () => {
-  it("offers the two degree encodings", () => {
-    expect(designs.map((d) => d.id)).toEqual(["pitch", "rhythm"]);
+  it("offers pitch, counted sounds and separator designs", () => {
+    expect(designs.map((d) => d.id)).toEqual(["pitch", "rhythm", "separator"]);
   });
   it("plays exactly two sequential tones in separate registers", () => {
     const tones = cueFor("pitch", event);
@@ -41,17 +43,46 @@ describe("incoming and outgoing sound designs", () => {
       low.at(-1)!.start + low.at(-1)!.duration,
     );
   });
-  it("distinguishes zero from positive degrees and bounds long sequences", () => {
-    const zero = cueFor("rhythm", { ...event, incoming: 0, outgoing: 0 });
-    expect(zero).toHaveLength(2);
-    expect(zero.every((t) => t.duration === 0.22 && t.gain < 0.65)).toBe(true);
-    const many = cueFor("rhythm", { ...event, incoming: 1000, outgoing: 1000 });
-    expect(many).toHaveLength(8);
-    expect(many[3].duration).toBe(0.16);
-    expect(many[7].duration).toBe(0.16);
+  it("plays the exact degree count, including zero and large counts", () => {
+    expect(cueFor("rhythm", { ...event, incoming: 0, outgoing: 0 })).toEqual(
+      [],
+    );
+    const outgoingOnly = cueFor("rhythm", {
+      ...event,
+      incoming: 0,
+      outgoing: 5,
+    });
+    expect(outgoingOnly).toHaveLength(5);
+    expect(outgoingOnly.every((t) => t.frequency === 660)).toBe(true);
+    const many = cueFor("rhythm", { ...event, incoming: 8, outgoing: 11 });
+    expect(many.filter((t) => t.frequency === 220)).toHaveLength(8);
+    expect(many.filter((t) => t.frequency === 660)).toHaveLength(11);
+  });
+  it("uses identical count sounds around a distinct two-tone separator", () => {
+    const tones = cueFor("separator", { ...event, incoming: 3, outgoing: 2 });
+    expect(tones.map((t) => t.frequency)).toEqual([
+      440, 440, 440, 880, 1174.66, 440, 440,
+    ]);
+    expect(tones[3].start).toBeGreaterThan(tones[2].start + tones[2].duration);
+    expect(tones[5].start).toBeGreaterThan(tones[4].start + tones[4].duration);
+    expect(
+      cueFor("separator", { ...event, incoming: 0, outgoing: 0 }).map(
+        (t) => t.frequency,
+      ),
+    ).toEqual([880, 1174.66]);
+    expect(
+      cueFor("separator", { ...event, incoming: 8, outgoing: 11 }),
+    ).toHaveLength(21);
   });
   it("retains distinct confirmation and boundary cues", () => {
-    for (const kind of ["edit", "boundary"] as const)
+    for (const kind of [
+      "edit",
+      "boundary",
+      "better",
+      "worse",
+      "overlap",
+      "split",
+    ] as const)
       expect(cueFor("pitch", { ...event, kind })).toEqual(
         cueFor("rhythm", { ...event, kind }),
       );
@@ -70,5 +101,43 @@ describe("incoming and outgoing sound designs", () => {
       volume: 100,
       delay: 0,
     });
+  });
+});
+
+describe("look-around sweep", () => {
+  const here = { x: 380, y: 260 },
+    there = { x: 660, y: 100 };
+  const sweep = (relation: "out" | "in" | "both" | "none") =>
+    sweepTones(here, [{ ...there, relation }]);
+  // The selected node is the hollow triangle tone.
+  const order = (relation: "out" | "in" | "both" | "none") =>
+    sweep(relation).map((t) => (t.wave === "triangle" ? "here" : "there"));
+  it("plays the source before the target", () => {
+    expect(order("out")).toEqual(["here", "there"]);
+    expect(order("in")).toEqual(["there", "here"]);
+    expect(order("both")).toEqual(["here", "there", "here"]);
+  });
+  it("plays undirected connections as a fast four-note back-and-forth", () => {
+    expect(order("none")).toEqual(["here", "there", "here", "there"]);
+    const gap = (tones: ReturnType<typeof sweep>) =>
+      tones[1].start - tones[0].start;
+    expect(gap(sweep("none"))).toBeLessThan(gap(sweep("out")));
+  });
+  it("places each node where it is on the graph", () => {
+    const [a, b] = sweep("out");
+    expect(a.pan).toBe(0);
+    expect(b.pan).toBeGreaterThan(0);
+    expect(b.frequency).toBeGreaterThan(a.frequency);
+    expect(positionSteps(here.x, here.y)).toEqual({ pitchStep: 7, panStep: 0 });
+    expect(a.frequency).toBeCloseTo(659.26, 1);
+  });
+  it("pauses between connections", () => {
+    const two = sweepTones(here, [
+      { ...there, relation: "out" },
+      { ...there, relation: "out" },
+    ]);
+    expect(two[2].start - two[1].start).toBeGreaterThan(
+      2 * (two[1].start - two[0].start),
+    );
   });
 });

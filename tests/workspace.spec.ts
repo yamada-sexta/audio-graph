@@ -154,7 +154,7 @@ test("audio plays on the first keypress by default and changes every design", as
     page.getByRole("button", { name: "Disable audio", exact: true }),
   ).toBeVisible();
   const design = page.getByRole("combobox", { name: "Sound design" });
-  for (const value of ["pitch", "rhythm"]) {
+  for (const value of ["pitch", "rhythm", "separator"]) {
     await design.selectOption(value);
     await expect(design).toHaveValue(value);
     await page.keyboard.press("F6");
@@ -182,6 +182,11 @@ test("browser TTS reads instructions, controls, nodes, dialogs and results", asy
   await expect
     .poll(async () => (await spokenTexts(page)).at(-1))
     .toContain("Quick instructions");
+  expect(
+    (await spokenTexts(page)).filter((text) =>
+      text.includes("Quick instructions"),
+    ),
+  ).toHaveLength(1);
   await page.keyboard.press("Tab");
   await expect
     .poll(async () => (await spokenTexts(page)).at(-1))
@@ -218,7 +223,7 @@ test("native inputs retain arrow keys and connection buttons work on the graph",
   const volume = page.getByRole("slider", { name: "Volume", exact: true });
   await volume.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(volume).toHaveValue("26");
+  await expect(volume).toHaveValue("71");
   await expect(volume).toBeFocused();
   const design = page.getByRole("combobox", { name: "Sound design" });
   await design.focus();

@@ -34,7 +34,7 @@ test("starts with instructions and navigates the graph with all four arrows outs
   await page.goto("/");
   const instructions = page.getByRole("region", { name: "Quick instructions" });
   await expect(instructions).toBeFocused();
-  await expect(instructions.getByRole("listitem")).toHaveCount(19);
+  await expect(instructions.getByRole("listitem")).toHaveCount(21);
   await expect(page.getByRole("status", { name: "Editor status" })).toBeEmpty();
   await expect(page.getByRole("button", { name: "Keyboard help" })).toHaveCount(
     0,
@@ -155,18 +155,18 @@ test("keyboard controls reach audio settings, instructions, and a new empty grap
   await expect(
     page.getByRole("button", { name: "Disable audio", exact: true }),
   ).toBeVisible();
-  for (let i = 1; i <= 2; i++) {
+  for (let i = 1; i <= 3; i++) {
     await page.keyboard.press(String(i));
     await expect(
       page.getByRole("combobox", { name: "Sound design" }),
-    ).toHaveValue(["pitch", "rhythm"][i - 1]);
+    ).toHaveValue(["pitch", "rhythm", "separator"][i - 1]);
     await expect(selected).toBeFocused();
   }
   await tabTo(page, "slider", "Volume");
   await page.keyboard.press("ArrowRight");
   await expect(
     page.getByRole("slider", { name: "Volume", exact: true }),
-  ).toHaveValue("26");
+  ).toHaveValue("71");
   await page.keyboard.press("F6");
   await expect(selected).toBeFocused();
   await page.keyboard.press("?");
@@ -193,4 +193,48 @@ test("keyboard controls reach audio settings, instructions, and a new empty grap
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("group", { name: "Graph canvas" })).toBeFocused();
+});
+
+test("layout check, look around, move feedback and split warnings stay short", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.keyboard.press("F6");
+  const status = page.getByRole("status", { name: "Editor status" });
+  await expect(
+    page.getByRole("button", { name: "Neighborhood gathering", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("a");
+  await expect(status).toHaveText("4 crossings. Most at Accessible spaces.");
+  await page.keyboard.press("o");
+  await expect(status).toHaveText(
+    "Music circle at 12, from Community mural at 2, Welcome new neighbors at 6, Community table at 9, Share stories at 10.",
+  );
+  await page.keyboard.press("Alt+Shift+ArrowUp");
+  await expect(status).toHaveText("Moved up.");
+  await page.keyboard.press("Alt+Shift+ArrowUp");
+  await expect(status).toHaveText(/^Moved up\. Overlaps Music circle\./);
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowLeft");
+  await expect(
+    page.getByRole("button", { name: "Share stories", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("l");
+  await tabTo(page, "button", "Remove connection");
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveText(
+    "Connection removed. Share stories is cut off.",
+  );
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("PageDown");
+  await page.keyboard.press("PageUp");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("dialog")).toContainText(
+    "This would split the group into",
+  );
 });

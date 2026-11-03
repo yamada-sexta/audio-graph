@@ -1,7 +1,7 @@
 {
   "name": "soundbranch",
   "version": "0.0.0",
-  "description": "Keyboard-operated graph editing with five experimental audio designs",
+  "description": "Keyboard-operated graph editing with browser speech and three connection-count sound designs",
   "type": "module",
   "scripts": {
     "start": "vite",

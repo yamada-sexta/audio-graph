@@ -30,9 +30,19 @@ import {
   type HistoryState,
 } from "./model";
 import {
+  bearings,
+  describeBearings,
+  describeLayout,
+  describeSplit,
+  moveFeedback,
+  splitBy,
+} from "./analysis";
+import {
   defaultSettings,
   designs,
+  positionSteps,
   readSettings,
+  sweepTones,
   type AudioSettings,
   type CueEvent,
   type VariantId,
@@ -102,6 +112,12 @@ export default function App() {
     selected() ? incidentEdges(graph(), selected()!.id) : [],
   );
   const currentEdge = createMemo(() => links().find((e) => e.id === edgeId()));
+  const deleteSplitGroups = createMemo(() =>
+    modal() === "delete" && selected()
+      ? splitBy(graph(), { node: selected()!.id })
+      : [],
+  );
+  const deleteSplit = () => describeSplit(graph(), deleteSplitGroups(), true);
   const design = createMemo(() =>
     designs.find((d) => d.id === settings().variant)!,
   );
@@ -226,6 +242,7 @@ export default function App() {
         kind,
         incoming: node ? connectionDegrees(graph(), node.id).incoming : 0,
         outgoing: node ? connectionDegrees(graph(), node.id).outgoing : 0,
+        panStep: node ? positionSteps(node.x, node.y).panStep : 0,
       },
       settings(),
       speech ?? (node ? describeNode(graph(), node.id) : "Empty graph."),
@@ -263,11 +280,16 @@ export default function App() {
       ].id,
     );
   }
-  function apply(edit: Edit, text: string, keepDialog = false) {
+  function apply(
+    edit: Edit,
+    text: string,
+    keepDialog = false,
+    cue: CueEvent["kind"] = "edit",
+  ) {
     try {
       setHistory((h) => commit(h, editGraph(h.present, edit)));
       announce(text, false);
-      sound("edit", text);
+      sound(cue, text);
       setError("");
       setFormError("");
       if (!keepDialog) focusGraph();
@@ -348,6 +370,50 @@ export default function App() {
     announce(text, false);
     sound("orient", text);
   }
+  async function lookAround() {
+    if (!selected()) return boundary("Empty graph. Press N to add a node.");
+    const origin = selected()!;
+    const list = bearings(graph(), origin.id);
+    const text = describeBearings(list);
+    announce(text, false);
+    if (!activated()) return;
+    const request = ++soundRequest;
+    const ready = await ensureAudio();
+    if (!activated() || request !== soundRequest) return;
+    if (ready) player.playTones(sweepTones(origin, list), settings(), text);
+    else speakText(text);
+  }
+  function checkLayout() {
+    const text = graph().nodes.length
+      ? describeLayout(graph())
+      : "Empty graph.";
+    announce(text, false);
+    sound(text === "Layout clear." ? "better" : "worse", text);
+  }
+  function moveSelected(direction: Direction, step: number) {
+    const node = selected()!;
+    const edit: Edit = {
+      type: "move-node",
+      id: node.id,
+      x:
+        node.x +
+        (direction === "right" ? step : direction === "left" ? -step : 0),
+      y:
+        node.y + (direction === "down" ? step : direction === "up" ? -step : 0),
+    };
+    let feedback: ReturnType<typeof moveFeedback> = { text: "", trend: "same" };
+    try {
+      feedback = moveFeedback(graph(), editGraph(state(), edit).graph, node.id);
+    } catch {
+      /* apply() reports the invalid move. */
+    }
+    apply(
+      edit,
+      `Moved ${direction}.${feedback.text ? ` ${feedback.text}` : ""}`,
+      false,
+      feedback.trend === "same" ? "edit" : feedback.trend,
+    );
+  }
   function submit(event: SubmitEvent) {
     event.preventDefault();
     const type = modal();
@@ -371,7 +437,9 @@ export default function App() {
     else if (type === "delete")
       success = apply(
         { type: "delete-node", id: state().selectedId },
-        `Deleted ${selected()!.label} and its incident connections. Other nodes are unchanged.`,
+        `Deleted ${selected()!.label}.${deleteSplit() ? ` ${describeSplit(graph(), deleteSplitGroups(), false)}` : ""}`,
+        false,
+        deleteSplit() ? "split" : "edit",
       );
     else if (type === "new" || type === "example") {
       setHistory((h) =>
@@ -398,11 +466,13 @@ export default function App() {
   }
   function removeConnection() {
     if (!currentEdge()) return;
+    const groups = splitBy(graph(), { edge: currentEdge()!.id });
     if (
       apply(
         { type: "delete-edge", id: currentEdge()!.id },
-        "Connection removed. Both nodes are preserved.",
+        `Connection removed.${groups.length ? ` ${describeSplit(graph(), groups, false)}` : ""}`,
         true,
+        groups.length ? "split" : "edit",
       )
     )
       loadEdge(links()[0]?.id ?? "");
@@ -460,27 +530,13 @@ export default function App() {
     )[event.key];
     if (direction) {
       event.preventDefault();
-      if (event.altKey && selected()) {
-        const node = selected()!;
-        const step = event.shiftKey ? 80 : 20;
-        apply(
-          {
-            type: "move-node",
-            id: node.id,
-            x:
-              node.x +
-              (direction === "right" ? step : direction === "left" ? -step : 0),
-            y:
-              node.y +
-              (direction === "down" ? step : direction === "up" ? -step : 0),
-          },
-          `Moved ${node.label} ${direction}.`,
-        );
-      } else navigate(direction);
+      if (event.altKey && selected())
+        moveSelected(direction, event.shiftKey ? 80 : 20);
+      else if (!event.altKey) navigate(direction);
       return;
     }
     if (event.altKey) return;
-    if (/^[1-2]$/.test(event.key)) {
+    if (/^[1-3]$/.test(event.key)) {
       event.preventDefault();
       chooseVariant(designs[+event.key - 1].id);
       return;
@@ -515,6 +571,14 @@ export default function App() {
       case " ":
         event.preventDefault();
         describeSelection();
+        break;
+      case "o":
+        event.preventDefault();
+        lookAround();
+        break;
+      case "a":
+        event.preventDefault();
+        checkLayout();
         break;
       case "pagedown":
         event.preventDefault();
@@ -655,10 +719,14 @@ export default function App() {
   });
   onMount(() => {
     instructions.focus();
-    const unlockAudio = () => {
+    const unlockAudio = (event: Event) => {
       if (!speechUnlocked) {
         speechUnlocked = true;
-        if (document.activeElement === instructions) readInstructions();
+        const explicitRead =
+          event instanceof KeyboardEvent &&
+          ["Enter", " ", "?"].includes(event.key);
+        if (document.activeElement === instructions && !explicitRead)
+          readInstructions();
       }
       if (activated()) void ensureAudio();
     };
@@ -710,7 +778,8 @@ export default function App() {
       >
         <h1 id="instructions-title">Quick instructions</h1>
         <p class="instruction-intro" id="instruction-access">
-          Press Enter here to hear these instructions. Browser voice is on.
+          Press Enter here to hear these instructions. Browser voice is{" "}
+          {settings().voice ? "on" : "off"}.
         </p>
         <ul id="instruction-list" class="instruction-list">
           <li>
@@ -753,7 +822,14 @@ export default function App() {
             <kbd>Space</kbd>: Describe the node and connections.
           </li>
           <li>
-            <kbd>Alt+arrows</kbd>: Move the node; Shift moves farther.
+            <kbd>O</kbd>: Hear connected nodes in clock order.
+          </li>
+          <li>
+            <kbd>A</kbd>: Check overlaps and crossing lines.
+          </li>
+          <li>
+            <kbd>Alt+arrows</kbd>: Move the node; Shift moves farther. Hear
+            layout changes.
           </li>
           <li>
             <kbd>Delete / Backspace</kbd>: Confirm node deletion.
@@ -765,7 +841,7 @@ export default function App() {
             <kbd>F8</kbd>: Toggle audio (on by default).
           </li>
           <li>
-            <kbd>1–2</kbd>: Choose a sound design.
+            <kbd>1–3</kbd>: Choose a sound design.
           </li>
           <li>
             <kbd>Escape</kbd>: Cancel or stop audio.
@@ -815,6 +891,10 @@ export default function App() {
               Add node
             </button>
             <div class="toolbar-group">
+              <button disabled={!selected()} onClick={() => void lookAround()}>
+                Look around
+              </button>
+              <button onClick={checkLayout}>Check layout</button>
               <button
                 disabled={!history().past.length}
                 onClick={() => timeTravel("undo")}
@@ -1054,7 +1134,8 @@ export default function App() {
           <Show when={modal() === "delete"}>
             <p>
               Delete “{selected()?.label}” and its {links().length} incident
-              connections? All other nodes will remain. You can undo this.
+              connections? <Show when={deleteSplit()}>{deleteSplit()} </Show>
+              All other nodes will remain. You can undo this.
             </p>
           </Show>
           <Show when={modal() === "new" || modal() === "example"}>
