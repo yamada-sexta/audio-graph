@@ -156,8 +156,8 @@ test("keyboard controls reach audio settings, instructions, and a new empty grap
     page.getByRole("switch", { name: "Browser voice" }),
   ).not.toBeChecked();
   await expect(
-    page.getByRole("button", { name: /enable audio|disable audio/i }),
-  ).toHaveCount(0);
+    page.getByRole("button", { name: /enable audio/i }),
+  ).toHaveAttribute("aria-keyshortcuts", "F8");
   for (let i = 1; i <= 5; i++) {
     await page.keyboard.press(String(i));
     await expect(

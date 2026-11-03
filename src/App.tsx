@@ -124,9 +124,10 @@ export default function App() {
     setMessage("");
     announceTimer = setTimeout(() => setMessage(text), 20);
   }
-  // F8 mutes cues and browser speech for this page load; the status region
+  // As in PR #8, audio starts off on each page load and F8 turns it on. While
+  // it is off, cues and browser speech are silent; the status region
   // keeps updating so screen readers still hear results.
-  const [audioOn, setAudioOn] = createSignal(true);
+  const [audioOn, setAudioOn] = createSignal(false);
   const browserSpeech = () => speechSupported && settings().browserSpeech;
   function speakText(text: string) {
     if (!audioOn() || !browserSpeech()) return;
@@ -202,15 +203,17 @@ export default function App() {
     if (document.activeElement === instructions) readInstructions();
     else instructions.focus();
   }
-  function toggleAudio() {
+  async function toggleAudio() {
     if (audioOn()) {
       stopAudio();
       setAudioOn(false);
-      announce("Audio off. Press F8 to turn it on.", false);
-    } else {
-      setAudioOn(true);
-      announce("Audio on.");
+      announce("Audio disabled. Press F8 to enable it.", false);
+      return;
     }
+    if (!(await ensureAudio())) return;
+    setError("");
+    setAudioOn(true);
+    announce("Audio enabled.");
   }
   function stopAudio() {
     soundRequest++;
@@ -657,7 +660,7 @@ export default function App() {
       returnToGraph();
     } else if (event.key === "F8") {
       event.preventDefault();
-      toggleAudio();
+      void toggleAudio();
     } else if (event.key === "Escape") {
       event.preventDefault();
       stopAudio();
@@ -795,8 +798,8 @@ export default function App() {
       >
         <h1 id="instructions-title">Quick instructions</h1>
         <p class="instruction-intro" id="instruction-access">
-          Sound cues are on; press F8 to turn audio off or on. Press Enter to
-          reread these instructions.
+          Audio is off; press F8 to enable it. Press Enter to reread these
+          instructions.
         </p>
         <ul id="instruction-list" class="instruction-list">
           <li>
@@ -861,7 +864,7 @@ export default function App() {
             <kbd>Escape</kbd>: Cancel or stop audio.
           </li>
           <li>
-            <kbd>F8</kbd>: Turn audio off or on.
+            <kbd>F8</kbd>: Enable or disable audio.
           </li>
           <li>
             <kbd>?</kbd>: Reread instructions.
@@ -1092,8 +1095,12 @@ export default function App() {
             : "Browser speech is unavailable."}
         </p>
         <div class="audio-actions">
-          <button aria-keyshortcuts="F8" onClick={toggleAudio}>
-            {audioOn() ? "Turn audio off" : "Turn audio on"}{" "}
+          <button
+            class="primary"
+            aria-keyshortcuts="F8"
+            onClick={() => void toggleAudio()}
+          >
+            {audioOn() ? "Disable audio" : "Enable audio"}{" "}
             <kbd aria-hidden="true">F8</kbd>
           </button>
           <button

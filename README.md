@@ -36,7 +36,7 @@ Editing commands apply while a node or the empty canvas is focused. Arrow keys a
 | Tab / Shift Tab                     | Move through editor controls. Only the selected graph node is in the Tab order.                            |
 | F6                                  | Return focus to the selected graph node from other controls.                                               |
 | Escape                              | Close dialogs or cancel connection mode; otherwise stop audio and return to the graph.                     |
-| F8                                  | Turn sound cues and browser speech off or on for this page load. Status messages continue.                 |
+| F8                                  | Enable / disable audio (sound cues and browser speech). Status messages continue while it is off.          |
 | ?                                   | Focus the opening instructions outside text fields.                                                        |
 
 Clicking or tapping empty canvas space selects the nearest node, including after zooming or scrolling. Arrow navigation follows canvas position independently of connectivity. **L → Go to connected node** follows a specific edge. The full node list remains reachable with Page Up/Down even when no node lies in an arrow direction. Native modal dialogs contain focus and return it to the selected node on closing. Labels, connection counts, directionality and operation results have text equivalents.
@@ -58,7 +58,7 @@ Sighted readers notice overlaps, crossing lines and isolated groups at a glance.
 
 ## Audio designs
 
-Sound cues are on at each page load (press **F8** to turn audio off or on); the first keypress or pointer interaction starts Web Audio. Moving to a new node plays one cue. Choose a sound design in Audio settings or press **1–5** in the graph.
+Press **F8** or **Enable audio** after each page load. Audio does not start automatically. Moving to a new node plays one cue. Choose a sound design in Audio settings or press **1–5** in the graph.
 
 | Design            | Mapping                                                                                                                                                                       |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
