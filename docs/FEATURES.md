@@ -32,7 +32,8 @@ The comparison set is:
 | Add, rename, delete nodes      | N / Insert / Ctrl+Enter, Enter / F2, Delete with confirmation.                                                     |
 | Create connections by keyboard | C, then navigate to the target, then Enter. Self-connections are allowed.                                          |
 | Edit connections               | L opens incident connections: label, directed toggle, follow, remove.                                              |
-| Move nodes by keyboard         | Alt + arrows moves 20 px; add Shift for 80 px.                                                                     |
+| Move nodes by keyboard         | Ctrl/Command + arrows (or Alt + arrows) moves 20 px; add Shift for 80 px.                                           |
+| Move nodes by dragging         | Ctrl/Command + mouse, pen, or touch drag previews the move and connected edges, then commits one undoable edit on release. Escape cancels. |
 | Undo / redo                    | 50 steps, in memory only.                                                                                          |
 | Save and files                 | Autosaves to local storage. JSON export, and validated JSON import (version 2 and legacy version 1).               |
 | Limits                         | 200 nodes, 1,000 edges, 160-character labels.                                                                      |
@@ -42,6 +43,7 @@ The comparison set is:
 | Feature                  | Notes                                                                                                                                |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Spatial arrow navigation | Moves to the nearest node in that direction by canvas position, whether or not it is connected.                                      |
+| Pointer and touch exploration | Click/tap or one-finger drag selects the nearest node, including empty space, after zoom and scroll. Two fingers pinch to zoom (50–180%) and pan. |
 | Linear order             | Page Up / Page Down / Home / End reach every node, including disconnected ones.                                                      |
 | Edge traversal           | L → Go to connected node.                                                                                                            |
 | Describe node            | Space: label, position in the node list, connection count, and up to 6 connections.                                                  |
@@ -52,7 +54,7 @@ The comparison set is:
 
 | Feature          | Notes                                                                                                                                                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Move feedback    | Alt + arrows reports only changes: a new overlap, `Clear of other nodes.`, or a change in the number of crossings. A rising pair of notes means better, a falling pair means worse, and a buzz means overlap. |
+| Move feedback    | Keyboard moves and completed modifier drags report only changes: a new overlap, `Clear of other nodes.`, or a change in the number of crossings. A rising pair of notes means better, a falling pair means worse, and a buzz means overlap. |
 | Layout check (A) | One line, such as `4 crossings. Most at Accessible spaces.` or `Layout clear.`                                                                                                                                |
 | Split warnings   | The delete dialog names what would be cut off. Removing a connection that splits a group is announced and plays a falling three-note motif.                                                                   |
 
@@ -97,13 +99,12 @@ Ordered by expected value to users. "Source" says why each is listed.
 | **Conversational questions**            | VoxLens; QUARTZ participants asked for a chat box.                           | The project deliberately avoids an LLM and backend. Any chat would have to be optional.                                                                                        |
 | **Describe what a sighted reader sees** | Follows from the layout gap.                                                 | What draws the eye first, likely reading order, and nodes that look grouped because they are close but are not connected.                                                      |
 | **Place nodes by intent**               | Follows from the layout gap.                                                 | "Right of Budget, near Staff", or constraints such as "A above B", instead of pixel nudges.                                                                                    |
-| **Braille and haptics**                 | MAIDR and Chen et al. (braille); Zhao et al. (touch).                        | No braille status line, touch exploration, or gamepad vibration.                                                                                                               |
+| **Braille and haptics**                 | MAIDR and Chen et al. (braille); Zhao et al. (touch).                        | No braille status line or gamepad vibration. Touch exploration selects nodes with the existing navigation audio when enabled.                                                   |
 | **Tactile export**                      | Embossers and swell paper are common in BLV education.                       | Export a simplified SVG with braille labels.                                                                                                                                   |
 | **Edit as text, synced both ways**      | Text-to-diagram tools (Mermaid, PlantUML) are popular with blind developers. | Text and canvas would stay in sync, preserving positions.                                                                                                                      |
 | **Other import formats**                | QUARTZ roadmap (NVivo, ATLAS.ti, MAXQDA exports).                            | JSON only today; GraphML, CSV edge lists and Mermaid are common.                                                                                                               |
 | **Collaboration**                       | None of the reviewed systems; gap identified in our brainstorm.              | Real-time co-editing between blind and sighted users, with presence cues ("Alex is 2 hops away").                                                                              |
 | **Comprehension check**                 | Research need: there is no in-tool measure of a user's mental model.         | Optional quiz mode ("What connects A and B?").                                                                                                                                 |
-| **Pointer dragging**                    | Usability for sighted collaborators.                                         | Clicking or tapping canvas space selects the nearest node, accounting for zoom and scroll; nodes can only be moved by keyboard.                                                |
 | **User evaluation**                     | QUARTZ ran a RITE study with 8 BLV participants.                             | Our audio mappings and feedback wording are untested with BLV users. This is the largest gap for any research claim.                                                           |
 
 ## 4. Design reasoning
@@ -125,5 +126,6 @@ These principles drove the decisions above and should guide future features.
 | 2026-11-02 | Layout feedback while moving, layout check (A), split warnings, look around (O)                                                                     | Issues #3–#5, PR #6 |
 | 2026-11-02 | Directional sweep: note order shows direction, canvas-position tones, fast undirected pattern                                                       | Issue #7, PR #8     |
 | 2026-11-03 | Simplified direct controls, first-focus instructions, nearest-node pointer selection, default browser TTS and three incoming/outgoing count designs | Local integration   |
+| 2026-11-03 | Continuous touch selection, pinch zoom and panning, Ctrl/Command + arrows and modifier dragging to reposition nodes                                 | User request        |
 
 Node recordings: Hold the record button or R and release to save. This captures up to 30 seconds of microphone audio for the starting node. P or Play recording previews it; selecting the node plays it before the navigation cue. Escape cancels a take. D or Remove recording deletes the clip. Clips support replacement, removal, undo, autosave and JSON import/export (2 MB graph limit). Microphone tracks are released after stopping or cancelling, including cancellation during permission prompts. App sound and speech are suppressed during recording.

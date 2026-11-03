@@ -229,6 +229,8 @@ dialog form > label.checkbox-label {
 }
 
 .graph-viewport {
+  touch-action: none;
+  user-select: none;
   height: clamp(380px, 60vh, 820px);
   overflow: auto;
   background-color: #f9fbf6;
@@ -316,6 +318,10 @@ dialog form > label.checkbox-label {
 .graph-node:focus {
   outline: 3px solid #155fc2;
   outline-offset: 4px;
+}
+.graph-viewport.dragging-node,
+.graph-viewport.dragging-node .graph-node {
+  cursor: grabbing;
 }
 .graph-node.link-source {
   border: 3px solid #bb691d;

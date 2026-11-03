@@ -306,6 +306,10 @@ test("native inputs retain arrow keys and connection buttons work on the graph",
   await design.focus();
   await page.keyboard.press("ArrowDown");
   await expect(design).toBeFocused();
+  // Native type-ahead commits the choice on platforms where ArrowDown alone
+  // leaves a closed select unchanged (including headless Chromium on macOS).
+  await page.keyboard.press("c"); // Connection rhythm.
+  await page.keyboard.press("Enter");
   await expect(design).toHaveValue("rhythm");
   await page.getByRole("button", { name: "Rename", exact: true }).click();
   const label = page.getByRole("textbox", { name: "Node label", exact: true });

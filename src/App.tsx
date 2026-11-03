@@ -50,7 +50,12 @@ import {
 } from "./audio/designs";
 import { NodeRecorder, type RecordingStatus } from "./audio/recording";
 import { AudioPlayer } from "./audio/player";
-import { GraphCanvas, type GraphCanvasHandle } from "./components/GraphCanvas";
+import {
+  GraphCanvas,
+  MIN_GRAPH_ZOOM,
+  MAX_GRAPH_ZOOM,
+  type GraphCanvasHandle,
+} from "./components/GraphCanvas";
 import "./App.css";
 
 const STORAGE = "soundbranch.graph.v2";
@@ -498,14 +503,21 @@ export default function App() {
   }
   function moveSelected(direction: Direction, step: number) {
     const node = selected()!;
+    moveNode(
+      node.id,
+      node.x +
+        (direction === "right" ? step : direction === "left" ? -step : 0),
+      node.y + (direction === "down" ? step : direction === "up" ? -step : 0),
+      `Moved ${direction}.`,
+    );
+  }
+  function moveNode(id: string, x: number, y: number, text?: string) {
+    const node = findNode(graph(), id);
     const edit: Edit = {
       type: "move-node",
-      id: node.id,
-      x:
-        node.x +
-        (direction === "right" ? step : direction === "left" ? -step : 0),
-      y:
-        node.y + (direction === "down" ? step : direction === "up" ? -step : 0),
+      id,
+      x,
+      y,
     };
     let feedback: ReturnType<typeof moveFeedback> = { text: "", trend: "same" };
     try {
@@ -515,7 +527,7 @@ export default function App() {
     }
     apply(
       edit,
-      `Moved ${direction}.${feedback.text ? ` ${feedback.text}` : ""}`,
+      `${text ?? `Moved ${node.label}.`}${feedback.text ? ` ${feedback.text}` : ""}`,
       false,
       feedback.trend === "same" ? "edit" : feedback.trend,
     );
@@ -612,7 +624,6 @@ export default function App() {
       openModal("add");
       return;
     }
-    if (event.ctrlKey || event.metaKey) return;
     const direction = (
       {
         ArrowUp: "up",
@@ -623,11 +634,13 @@ export default function App() {
     )[event.key];
     if (direction) {
       event.preventDefault();
-      if (event.altKey && selected())
+      if ((event.ctrlKey || event.metaKey || event.altKey) && selected())
         moveSelected(direction, event.shiftKey ? 80 : 20);
-      else if (!event.altKey) navigate(direction);
+      else if (!event.ctrlKey && !event.metaKey && !event.altKey)
+        navigate(direction);
       return;
     }
+    if (event.ctrlKey || event.metaKey) return;
     if (event.altKey) return;
     if (/^[1-5]$/.test(event.key)) {
       event.preventDefault();
@@ -943,6 +956,11 @@ export default function App() {
             <kbd>Click / tap canvas</kbd>: Select the closest node.
           </li>
           <li>
+            <kbd>Touch canvas</kbd>: Drag one finger to select nodes
+            continuously. Use two fingers to pinch to zoom or pan. Hold Ctrl or
+            Command while dragging a node to move it.
+          </li>
+          <li>
             <kbd>F6</kbd>: Focus the selected node.
           </li>
           <li>
@@ -986,8 +1004,8 @@ export default function App() {
             <kbd>A</kbd>: Check overlaps and crossing lines.
           </li>
           <li>
-            <kbd>Alt+arrows</kbd>: Move the node; Shift moves farther. Hear
-            layout changes.
+            <kbd>Ctrl or Command+arrows</kbd> (or Alt+arrows): Move the node;
+            Shift moves farther. Hear layout changes.
           </li>
           <li>
             <kbd>Delete / Backspace</kbd>: Confirm node deletion.
@@ -1208,7 +1226,9 @@ export default function App() {
             selectedId={state().selectedId}
             connectingFrom={sourceId()}
             onSelect={selectNode}
+            onMove={moveNode}
             zoom={zoom()}
+            onZoomChange={setZoom}
             onKeyDown={onCanvasKey}
             bind={(value) => (canvas = value)}
           />
@@ -1219,16 +1239,20 @@ export default function App() {
             <div class="zoom-controls">
               <button
                 aria-label="Zoom out graph"
-                disabled={zoom() <= 0.5}
-                onClick={() => setZoom((z) => Math.max(0.5, z - 0.1))}
+                disabled={zoom() <= MIN_GRAPH_ZOOM}
+                onClick={() =>
+                  setZoom((z) => Math.max(MIN_GRAPH_ZOOM, z - 0.1))
+                }
               >
                 −
               </button>
               <output>{Math.round(zoom() * 100)}%</output>
               <button
                 aria-label="Zoom in graph"
-                disabled={zoom() >= 1.8}
-                onClick={() => setZoom((z) => Math.min(1.8, z + 0.1))}
+                disabled={zoom() >= MAX_GRAPH_ZOOM}
+                onClick={() =>
+                  setZoom((z) => Math.min(MAX_GRAPH_ZOOM, z + 0.1))
+                }
               >
                 +
               </button>

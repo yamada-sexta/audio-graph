@@ -26,7 +26,7 @@ Editing commands apply while a node or the empty canvas is focused. Arrow keys a
 | Enter / F2                          | Rename the selected node.                                                                                  |
 | C, then navigation keys, then Enter | Connect the starting node to the selected target. Escape cancels.                                          |
 | L                                   | Open incident connections to review, follow, label, change directionality, or remove an edge.              |
-| Alt + arrows                        | Move the node 20 pixels without changing its edges. Add Shift for 80 pixels. Reports layout changes.       |
+| Ctrl/⌘ + arrows (or Alt + arrows)    | Move the node 20 pixels without changing its edges. Add Shift for 80 pixels. Reports layout changes.       |
 | R                                   | Hold to record a clip for the selected node; release to save.                                              |
 | P                                   | Play the selected node’s recording.                                                                        |
 | D                                   | Remove the selected node’s recording. Undo restores it.                                                    |
@@ -45,6 +45,10 @@ Editing commands apply while a node or the empty canvas is focused. Arrow keys a
 
 Clicking or tapping empty canvas space selects the nearest node, including after zooming or scrolling. Arrow navigation follows canvas position independently of connectivity. **L → Go to connected node** follows a specific edge. The full node list remains reachable with Page Up/Down even when no node lies in an arrow direction. Native modal dialogs contain focus and return it to the selected node on closing. Labels, connection counts, directionality and operation results have text equivalents.
 
+On the graph canvas, **drag one finger** to continuously select the nearest node, including through empty space. One node stays selected at a time, with navigation audio when enabled. **Pinch with two fingers** to zoom from 50–180%, or move both fingers to pan. Selection pauses during two-finger gestures; lift all fingers before starting another selection drag. Touch gestures outside the canvas retain normal page scrolling and browser zoom.
+
+To reposition a node, focus it and press **Ctrl/⌘ + arrows**, or hold **Ctrl/⌘ while dragging the node** with a mouse, pen, or touch. A drag previews the node and its connected edges, then saves one undoable move on release. **Escape** or an interrupted gesture cancels the preview. Adding a second touch cancels the move and switches to pinch/pan. Moving nodes retains their connections and recordings, and saved positions are included in JSON exports.
+
 ## Graph data and editing
 
 The model stores independent `nodes` and `edges` arrays. It supports cycles, multiple incoming connections, reciprocal edges, parallel edges, self-connections and disconnected nodes. There is no root, parent, subtree or acyclicity requirement. The canvas renders each edge, with arrowheads for directed edges.
@@ -61,7 +65,7 @@ Select a node, then hold **Hold to record audio** or the **R** key to record. Re
 
 Sighted readers notice overlaps, crossing lines and isolated groups at a glance. These features give the same information without sight, and say only what is needed.
 
-- **Moving a node** (Alt + arrows) adds only what changed: `Moved up. Overlaps Music circle.`, `1 fewer crossing.`, `Clear of other nodes.` If nothing changed, it says `Moved up.` A rising pair of notes means the layout improved, a falling pair means it got worse, and a buzz means overlap.
+- **Moving a node** (Ctrl/⌘ + arrows, Alt + arrows, or Ctrl/⌘ + drag) adds only what changed: `Moved up. Overlaps Music circle.`, `1 fewer crossing.`, `Clear of other nodes.` If nothing changed, a keyboard move says `Moved up.` A rising pair of notes means the layout improved, a falling pair means it got worse, and a buzz means overlap.
 - **A** gives a one-line layout summary, such as `4 crossings. Most at Accessible spaces.` or `Layout clear.` Crossings are measured as straight lines between node centres, as drawn.
 - **O** lists connected nodes clockwise from 12 o'clock, such as `Music circle at 12, from Community mural at 2.` Directed connections start with `to` or `from` (`to and from` for both ways). With audio on, each connection plays this node (hollow tone) and the connected node (plain tone), each with pitch and stereo pan mapped to its place on the graph, followed by a pause. The order shows direction: this node then the other for outgoing, the other then this node for incoming, this–other–this for both ways, and a fast this–other–this–other for undirected.
 - **Split warnings.** If deleting a node would split a connected group, the delete dialog says so, for example `Share stories would be cut off.` Removing a connection that splits a group is announced afterwards with a falling three-note motif. Edits that do not split anything are reported as before.
@@ -149,6 +153,8 @@ pnpm exec prettier --check .
 Playwright builds and serves the production bundle on port 4173. Unit tests cover arbitrary graph topology, spatial navigation, editing, history, validation, migration, audio mappings, layout analysis, directional sweeps, speech and cancellation. `tests/keyboard.spec.ts` performs its interactions exclusively through keyboard events, with no clicks, scripted focus or field filling. Browser coverage also checks file round trips, legacy saves, audio on the first keypress, nearest-node clicks and taps after zoom and scroll, desktop/mobile layouts, arrow navigation outside the canvas, first-focus instructions, native input keys, browser speech API calls and axe accessibility checks. Speech is mocked in browser tests; actual voice quality requires listening on the target browser.
 
 Automated checks do not establish screen-reader compatibility or audio intelligibility. Manual NVDA/Chrome and VoiceOver/Safari testing remains necessary and has not been performed in this environment.
+
+`tests/touch.spec.ts` sends Chromium touch input to check continuous selection, navigation cue counts, selection after zoom and scroll, pinch anchoring and limits, two-finger panning, extra fingers, cancellation, lost capture, window blur, and empty graphs. It also checks modifier dragging with mouse and touch, live edge updates, persistence, single-step undo/redo, negative positions, and canceled moves. Physical touch-device and mobile screen-reader testing has not been performed in this environment.
 
 ## Code
 

@@ -34,7 +34,10 @@ test("starts with instructions and navigates the graph with all four arrows outs
   await page.goto("/");
   const instructions = page.getByRole("region", { name: "Quick instructions" });
   await expect(instructions).toBeFocused();
-  await expect(instructions.getByRole("listitem")).toHaveCount(25);
+  await expect(instructions.getByRole("listitem")).toHaveCount(26);
+  await expect(instructions).toContainText(
+    "Drag one finger to select nodes continuously",
+  );
   await expect(page.getByRole("status", { name: "Editor status" })).toBeEmpty();
   await expect(page.getByRole("button", { name: "Keyboard help" })).toHaveCount(
     0,
@@ -308,4 +311,36 @@ test("layout check, look around, move feedback and split warnings stay short", a
   await expect(page.getByRole("dialog")).toContainText(
     "This would split the group into",
   );
+});
+
+test("Ctrl and Command arrows move the selected node and support undo and redo", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.keyboard.press("F6");
+  const node = page.getByRole("button", {
+    name: "Neighborhood gathering",
+    exact: true,
+  });
+  const position = () =>
+    node.evaluate((element) => ({
+      x: parseFloat(element.style.left),
+      y: parseFloat(element.style.top),
+    }));
+  const start = await position();
+  for (const modifier of ["Control", "Meta"]) {
+    await page.keyboard.press(`${modifier}+ArrowRight`);
+    expect(await position()).toEqual({ x: start.x + 20, y: start.y });
+    await page.keyboard.press(`${modifier}+Shift+ArrowDown`);
+    expect(await position()).toEqual({ x: start.x + 20, y: start.y + 80 });
+    await expect(node).toBeFocused();
+    await expect(node).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press(`${modifier}+z`);
+    expect(await position()).toEqual({ x: start.x + 20, y: start.y });
+    await page.keyboard.press(`${modifier}+Shift+z`);
+    expect(await position()).toEqual({ x: start.x + 20, y: start.y + 80 });
+    await page.keyboard.press(`${modifier}+Shift+ArrowUp`);
+    await page.keyboard.press(`${modifier}+ArrowLeft`);
+    expect(await position()).toEqual(start);
+  }
 });

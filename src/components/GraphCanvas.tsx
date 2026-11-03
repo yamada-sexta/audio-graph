@@ -1,6 +1,7 @@
 import {
   createEffect,
   createMemo,
+  createSignal,
   For,
   onCleanup,
   onMount,
@@ -9,6 +10,7 @@ import {
 import {
   connectionDegrees,
   incidentEdges,
+  MAX_COORDINATE,
   type Graph,
   type GraphEdge,
 } from "../model";
@@ -16,18 +18,55 @@ import {
 export interface GraphCanvasHandle {
   focus: () => void;
 }
+export const MIN_GRAPH_ZOOM = 0.5;
+export const MAX_GRAPH_ZOOM = 1.8;
+
+type TouchPoint = { x: number; y: number };
+
 export function GraphCanvas(props: {
   graph: Graph;
   selectedId: string;
   connectingFrom: string | null;
   zoom: number;
+  onZoomChange: (zoom: number) => void;
   onSelect: (id: string, focus?: boolean) => void;
+  onMove: (id: string, x: number, y: number) => void;
   onKeyDown: (event: KeyboardEvent) => void;
   bind: (handle: GraphCanvasHandle) => void;
 }) {
   let viewport!: HTMLDivElement;
   const refs = new Map<string, HTMLButtonElement>();
+  const touches = new Map<number, TouchPoint>();
+  // Once a pinch starts, the remaining finger must not become a selection drag.
+  let multiTouch = false;
+  let suppressPointerClick = false;
+  let revealFrame: number | undefined;
+  let gestureVersion = 0;
+  const [drag, setDrag] = createSignal<{
+    pointerId: number;
+    id: string;
+    graph: Graph;
+    start: TouchPoint;
+    point: TouchPoint;
+    origin: TouchPoint;
+    scroll: TouchPoint;
+    zoom: number;
+    bounds: { minX: number; minY: number; width: number; height: number };
+    x: number;
+    y: number;
+    moved: boolean;
+  }>();
+  let pinch:
+    | {
+        ids: number[];
+        distance: number;
+        zoom: number;
+        anchor: TouchPoint;
+      }
+    | undefined;
   const bounds = createMemo(() => {
+    const moving = drag();
+    if (moving) return moving.bounds;
     const minX = Math.min(0, ...props.graph.nodes.map((n) => n.x));
     const minY = Math.min(0, ...props.graph.nodes.map((n) => n.y));
     return {
@@ -39,7 +78,11 @@ export function GraphCanvas(props: {
   });
   const location = (id: string) => {
     const node = props.graph.nodes.find((n) => n.id === id)!;
-    return { x: node.x - bounds().minX + 40, y: node.y - bounds().minY + 40 };
+    const position = drag()?.id === id ? drag()! : node;
+    return {
+      x: position.x - bounds().minX + 40,
+      y: position.y - bounds().minY + 40,
+    };
   };
   function edgePath(edge: GraphEdge) {
     const a = location(edge.source),
@@ -83,6 +126,7 @@ export function GraphCanvas(props: {
     };
   }
   function reveal() {
+    if (touches.size || drag()) return;
     const element = refs.get(props.selectedId);
     if (!element || !viewport) return;
     const box = viewport.getBoundingClientRect(),
@@ -103,21 +147,232 @@ export function GraphCanvas(props: {
   }
   function selectNearest(event: MouseEvent) {
     if ((event.target as Element).closest("button")) return;
+    const id = nearestNode(event.clientX, event.clientY);
+    if (id) props.onSelect(id);
+    else focus();
+  }
+  function nearestNode(x: number, y: number) {
     let nearestId: string | undefined;
     let nearestDistance = Infinity;
     for (const [id, element] of refs) {
       const box = element.getBoundingClientRect();
       const distance = Math.hypot(
-        event.clientX - (box.left + box.width / 2),
-        event.clientY - (box.top + box.height / 2),
+        x - (box.left + box.width / 2),
+        y - (box.top + box.height / 2),
       );
       if (distance < nearestDistance) {
         nearestId = id;
         nearestDistance = distance;
       }
     }
-    if (nearestId) props.onSelect(nearestId);
-    else focus();
+    return nearestId;
+  }
+  function selectTouch(point: TouchPoint) {
+    const box = viewport.getBoundingClientRect();
+    if (
+      point.x < box.left ||
+      point.x >= box.left + viewport.clientWidth ||
+      point.y < box.top ||
+      point.y >= box.top + viewport.clientHeight
+    )
+      return;
+    const id = nearestNode(point.x, point.y);
+    if (id && id !== props.selectedId) props.onSelect(id, false);
+    (id ? refs.get(id) : viewport)?.focus({ preventScroll: true });
+  }
+  function pair() {
+    const [a, b] = [...touches.values()];
+    const box = viewport.getBoundingClientRect();
+    return {
+      distance: Math.hypot(b.x - a.x, b.y - a.y),
+      midpoint: {
+        x: (a.x + b.x) / 2 - box.left - viewport.clientLeft,
+        y: (a.y + b.y) / 2 - box.top - viewport.clientTop,
+      },
+    };
+  }
+  function beginPinch() {
+    pinch = undefined;
+    if (touches.size < 2) return;
+    const { distance, midpoint } = pair();
+    if (!distance) return;
+    pinch = {
+      ids: [...touches.keys()].slice(0, 2),
+      distance,
+      zoom: props.zoom,
+      anchor: {
+        x: (viewport.scrollLeft + midpoint.x) / props.zoom,
+        y: (viewport.scrollTop + midpoint.y) / props.zoom,
+      },
+    };
+  }
+  function onPointerDown(event: PointerEvent) {
+    if (drag() && event.pointerType === "touch") {
+      // A second finger cancels the move preview and starts a normal pinch.
+      const moving = drag()!;
+      touches.set(moving.pointerId, moving.point);
+      setDrag(undefined);
+      multiTouch = true;
+    }
+    if (event.pointerType !== "touch") {
+      suppressPointerClick = false;
+    }
+    const nodeId = (event.target as Element).closest<HTMLElement>(".graph-node")
+      ?.dataset.nodeId;
+    const node = props.graph.nodes.find((node) => node.id === nodeId);
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      event.button === 0 &&
+      !touches.size &&
+      !drag() &&
+      node
+    ) {
+      event.preventDefault();
+      suppressPointerClick = true;
+      if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
+      const point = { x: event.clientX, y: event.clientY };
+      setDrag({
+        pointerId: event.pointerId,
+        id: node.id,
+        graph: props.graph,
+        start: point,
+        point,
+        origin: { x: node.x, y: node.y },
+        scroll: { x: viewport.scrollLeft, y: viewport.scrollTop },
+        zoom: props.zoom,
+        bounds: bounds(),
+        x: node.x,
+        y: node.y,
+        moved: false,
+      });
+      props.onSelect(node.id, false);
+      refs.get(node.id)?.focus({ preventScroll: true });
+      viewport.setPointerCapture(event.pointerId);
+      return;
+    }
+    if (event.pointerType !== "touch") {
+      return;
+    }
+    event.preventDefault();
+    suppressPointerClick = true;
+    if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
+    touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    viewport.setPointerCapture(event.pointerId);
+    if (touches.size === 1) selectTouch(touches.get(event.pointerId)!);
+    else if (touches.size === 2) {
+      multiTouch = true;
+      beginPinch();
+    }
+  }
+  function onPointerMove(event: PointerEvent) {
+    if (drag()?.pointerId === event.pointerId) {
+      event.preventDefault();
+      updateDrag(event);
+      return;
+    }
+    if (!touches.has(event.pointerId)) return;
+    event.preventDefault();
+    const point = { x: event.clientX, y: event.clientY };
+    touches.set(event.pointerId, point);
+    if (!multiTouch) return selectTouch(point);
+    if (touches.size < 2) return;
+    if (!pinch) return beginPinch();
+    if (!pinch.ids.includes(event.pointerId)) return;
+    const { distance, midpoint } = pair();
+    const zoom = Math.min(
+      MAX_GRAPH_ZOOM,
+      Math.max(MIN_GRAPH_ZOOM, (pinch.zoom * distance) / pinch.distance),
+    );
+    const left = pinch.anchor.x * zoom - midpoint.x;
+    const top = pinch.anchor.y * zoom - midpoint.y;
+    const version = gestureVersion;
+    props.onZoomChange(zoom);
+    // Solid applies the scaled surface dimensions at the end of this event.
+    queueMicrotask(() => {
+      if (version === gestureVersion)
+        viewport.scrollTo({ left, top, behavior: "instant" });
+    });
+  }
+  function endPointer(event: PointerEvent) {
+    if (drag()?.pointerId === event.pointerId) {
+      if (event.type === "pointerup") updateDrag(event);
+      finishDrag(event.type === "pointerup");
+      return;
+    }
+    if (!touches.delete(event.pointerId)) return;
+    if (viewport.hasPointerCapture(event.pointerId))
+      viewport.releasePointerCapture(event.pointerId);
+    if (pinch?.ids.includes(event.pointerId)) beginPinch();
+    if (!touches.size) multiTouch = false;
+  }
+  function resetTouches() {
+    finishDrag(false);
+    gestureVersion++;
+    const ids = [...touches.keys()];
+    touches.clear();
+    pinch = undefined;
+    multiTouch = false;
+    for (const id of ids) {
+      if (viewport.hasPointerCapture(id)) viewport.releasePointerCapture(id);
+    }
+  }
+  function updateDrag(event: PointerEvent) {
+    const moving = drag()!;
+    const point = { x: event.clientX, y: event.clientY };
+    const moved =
+      moving.moved ||
+      Math.hypot(point.x - moving.start.x, point.y - moving.start.y) >= 5;
+    const coordinate = (value: number) =>
+      Math.max(-MAX_COORDINATE, Math.min(MAX_COORDINATE, Math.round(value)));
+    setDrag({
+      ...moving,
+      point,
+      moved,
+      x: moved
+        ? coordinate(
+            moving.origin.x +
+              (point.x -
+                moving.start.x +
+                viewport.scrollLeft -
+                moving.scroll.x) /
+                moving.zoom,
+          )
+        : moving.x,
+      y: moved
+        ? coordinate(
+            moving.origin.y +
+              (point.y -
+                moving.start.y +
+                viewport.scrollTop -
+                moving.scroll.y) /
+                moving.zoom,
+          )
+        : moving.y,
+    });
+  }
+  function finishDrag(commit: boolean) {
+    const moving = drag();
+    if (!moving) return;
+    setDrag(undefined);
+    if (viewport.hasPointerCapture(moving.pointerId))
+      viewport.releasePointerCapture(moving.pointerId);
+    if (
+      commit &&
+      moving.moved &&
+      (moving.x !== moving.origin.x || moving.y !== moving.origin.y)
+    ) {
+      props.onMove(moving.id, moving.x, moving.y);
+    }
+  }
+  function onKeyDown(event: KeyboardEvent) {
+    if (drag()) {
+      finishDrag(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        return;
+      }
+    }
+    props.onKeyDown(event);
   }
   function focus() {
     (refs.get(props.selectedId) ?? viewport).focus({ preventScroll: true });
@@ -127,14 +382,42 @@ export function GraphCanvas(props: {
     props.bind({ focus });
     const observer = new ResizeObserver(reveal);
     observer.observe(viewport);
-    onCleanup(() => observer.disconnect());
+    const suppressClick = (event: MouseEvent) => {
+      // Touch and modifier drags are handled on pointer-down/move. Keyboard
+      // clicks have detail 0; the next mouse/pen pointer-down resets this flag.
+      if (suppressPointerClick && event.detail > 0) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    const hide = () => {
+      if (document.hidden) resetTouches();
+    };
+    viewport.addEventListener("click", suppressClick, true);
+    window.addEventListener("blur", resetTouches);
+    document.addEventListener("visibilitychange", hide);
+    onCleanup(() => {
+      resetTouches();
+      observer.disconnect();
+      viewport.removeEventListener("click", suppressClick, true);
+      window.removeEventListener("blur", resetTouches);
+      document.removeEventListener("visibilitychange", hide);
+    });
+  });
+  createEffect(() => {
+    const moving = drag();
+    if (moving && (moving.graph !== props.graph || moving.zoom !== props.zoom))
+      finishDrag(false);
   });
   createEffect(() => {
     void props.selectedId;
     void props.zoom;
     bounds();
-    const frame = requestAnimationFrame(reveal);
-    onCleanup(() => cancelAnimationFrame(frame));
+    if (touches.size || drag()) return;
+    revealFrame = requestAnimationFrame(reveal);
+    onCleanup(() => {
+      if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
+    });
   });
   function Node(propsNode: { id: string }) {
     let element!: HTMLButtonElement;
@@ -150,6 +433,7 @@ export function GraphCanvas(props: {
     return (
       <button
         ref={element}
+        data-node-id={node().id}
         type="button"
         class={`graph-node ${props.selectedId === node().id ? "selected" : ""} ${props.connectingFrom === node().id ? "link-source" : ""}`}
         style={{
@@ -185,12 +469,24 @@ export function GraphCanvas(props: {
   return (
     <div
       ref={viewport}
-      class="graph-viewport"
+      class={`graph-viewport${drag()?.moved ? " dragging-node" : ""}`}
       role="group"
       aria-label="Graph canvas"
       tabindex={props.graph.nodes.length ? -1 : 0}
-      onKeyDown={props.onKeyDown}
+      onKeyDown={onKeyDown}
       onClick={selectNearest}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endPointer}
+      onPointerCancel={endPointer}
+      onLostPointerCapture={endPointer}
+      onContextMenu={(event) => {
+        if (
+          drag() ||
+          (event.ctrlKey && (event.target as Element).closest(".graph-node"))
+        )
+          event.preventDefault();
+      }}
     >
       <Show
         when={props.graph.nodes.length}
