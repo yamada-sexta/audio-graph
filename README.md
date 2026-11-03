@@ -76,7 +76,7 @@ Press **F8** or **Enable audio** after each page load. Audio does not start auto
 
 | Design            | Mapping                                                                                                                                                                       |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pitch position    | Vertical canvas position determines a pentatonic pitch: higher nodes sound higher, capped to ten steps. Horizontal position sets stereo pan, capped short of hard left/right. |
+| Pitch position    | Vertical position sets a pentatonic pitch and horizontal position sets stereo pan, both scaled to the graph's extent: the highest node plays the top of the eleven-note range and the lowest the bottom; the leftmost and rightmost nodes pan fully left and right. |
 | Connection rhythm | One pulse per incident edge up to four; five or more uses three short pulses and one long pulse. An isolated node has one long low tone. A self-connection counts once.       |
 | Node voices       | Each node retains one of four textures: round, hollow, bell or soft reed. Textures repeat across nodes and do not change when a node moves.                                   |
 | Movement motifs   | Up rises, Down falls, Left uses two low notes, Right uses two high notes. Space provides position on demand.                                                                  |
