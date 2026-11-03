@@ -29,9 +29,18 @@ import {
   type HistoryState,
 } from "./model";
 import {
+  bearings,
+  describeBearings,
+  describeLayout,
+  describeSplit,
+  moveFeedback,
+  splitBy,
+} from "./analysis";
+import {
   defaultSettings,
   designs,
   readSettings,
+  sweepTones,
   type AudioSettings,
   type CueEvent,
   type VariantId,
@@ -96,6 +105,12 @@ export default function App() {
     selected() ? incidentEdges(graph(), selected()!.id) : [],
   );
   const currentEdge = createMemo(() => links().find((e) => e.id === edgeId()));
+  const deleteSplitGroups = createMemo(() =>
+    modal() === "delete" && selected()
+      ? splitBy(graph(), { node: selected()!.id })
+      : [],
+  );
+  const deleteSplit = () => describeSplit(graph(), deleteSplitGroups(), true);
   const design = createMemo(() =>
     designs.find((d) => d.id === settings().variant)!,
   );
@@ -179,11 +194,16 @@ export default function App() {
       ].id,
     );
   }
-  function apply(edit: Edit, text: string, keepDialog = false) {
+  function apply(
+    edit: Edit,
+    text: string,
+    keepDialog = false,
+    cue: CueEvent["kind"] = "edit",
+  ) {
     try {
       setHistory((h) => commit(h, editGraph(h.present, edit)));
       announce(text);
-      sound("edit", text);
+      sound(cue, text);
       setError("");
       setFormError("");
       if (!keepDialog) focusGraph();
@@ -272,6 +292,44 @@ export default function App() {
     announce(text);
     sound("orient", text);
   }
+  function lookAround() {
+    if (!selected()) return boundary("Empty graph. Press N to add a node.");
+    const list = bearings(graph(), selected()!.id);
+    const text = describeBearings(list);
+    announce(text);
+    if (activated()) player.playTones(sweepTones(list), settings(), text);
+  }
+  function checkLayout() {
+    const text = graph().nodes.length
+      ? describeLayout(graph())
+      : "Empty graph.";
+    announce(text);
+    sound(text === "Layout clear." ? "better" : "worse", text);
+  }
+  function moveSelected(direction: Direction, step: number) {
+    const node = selected()!;
+    const edit: Edit = {
+      type: "move-node",
+      id: node.id,
+      x:
+        node.x +
+        (direction === "right" ? step : direction === "left" ? -step : 0),
+      y:
+        node.y + (direction === "down" ? step : direction === "up" ? -step : 0),
+    };
+    let feedback: ReturnType<typeof moveFeedback> = { text: "", trend: "same" };
+    try {
+      feedback = moveFeedback(graph(), editGraph(state(), edit).graph, node.id);
+    } catch {
+      /* apply() reports the invalid move. */
+    }
+    apply(
+      edit,
+      `Moved ${direction}.${feedback.text ? ` ${feedback.text}` : ""}`,
+      false,
+      feedback.trend === "same" ? "edit" : feedback.trend,
+    );
+  }
   function submit(event: SubmitEvent) {
     event.preventDefault();
     const type = modal();
@@ -295,7 +353,9 @@ export default function App() {
     else if (type === "delete")
       success = apply(
         { type: "delete-node", id: state().selectedId },
-        `Deleted ${selected()!.label} and its incident connections. Other nodes are unchanged.`,
+        `Deleted ${selected()!.label}.${deleteSplit() ? ` ${describeSplit(graph(), deleteSplitGroups(), false)}` : ""}`,
+        false,
+        deleteSplit() ? "split" : "edit",
       );
     else if (type === "new" || type === "example") {
       setHistory((h) =>
@@ -322,11 +382,13 @@ export default function App() {
   }
   function removeConnection() {
     if (!currentEdge()) return;
+    const groups = splitBy(graph(), { edge: currentEdge()!.id });
     if (
       apply(
         { type: "delete-edge", id: currentEdge()!.id },
-        "Connection removed. Both nodes are preserved.",
+        `Connection removed.${groups.length ? ` ${describeSplit(graph(), groups, false)}` : ""}`,
         true,
+        groups.length ? "split" : "edit",
       )
     )
       loadEdge(links()[0]?.id ?? "");
@@ -404,23 +466,9 @@ export default function App() {
     )[event.key];
     if (direction) {
       event.preventDefault();
-      if (event.altKey && selected()) {
-        const node = selected()!;
-        const step = event.shiftKey ? 80 : 20;
-        apply(
-          {
-            type: "move-node",
-            id: node.id,
-            x:
-              node.x +
-              (direction === "right" ? step : direction === "left" ? -step : 0),
-            y:
-              node.y +
-              (direction === "down" ? step : direction === "up" ? -step : 0),
-          },
-          `Moved ${node.label} ${direction}.`,
-        );
-      } else if (!event.altKey) navigate(direction);
+      if (event.altKey && selected())
+        moveSelected(direction, event.shiftKey ? 80 : 20);
+      else if (!event.altKey) navigate(direction);
       return;
     }
     if (event.altKey) return;
@@ -459,6 +507,14 @@ export default function App() {
       case " ":
         event.preventDefault();
         describeSelection();
+        break;
+      case "o":
+        event.preventDefault();
+        lookAround();
+        break;
+      case "a":
+        event.preventDefault();
+        checkLayout();
         break;
       case "pagedown":
         event.preventDefault();
@@ -677,6 +733,12 @@ export default function App() {
           </span>
           <span>
             <kbd>Space</kbd> describe
+          </span>
+          <span>
+            <kbd>O</kbd> look around
+          </span>
+          <span>
+            <kbd>A</kbd> check layout
           </span>
           <span>
             <kbd>1–5</kbd> audio design
@@ -972,7 +1034,18 @@ export default function App() {
           <dt>L</dt>
           <dd>Review, follow, edit or remove incident connections.</dd>
           <dt>Alt + arrows</dt>
-          <dd>Move the node on the canvas. Add Shift for a larger step.</dd>
+          <dd>
+            Move the node on the canvas. Add Shift for a larger step. You hear
+            when it starts overlapping a node or changes the number of line
+            crossings.
+          </dd>
+          <dt>O</dt>
+          <dd>
+            Look around: connected nodes by clock direction, 12 is up. With
+            audio, each sounds from its side.
+          </dd>
+          <dt>A</dt>
+          <dd>Check layout for overlapping nodes and crossing lines.</dd>
           <dt>Delete / Backspace</dt>
           <dd>
             Delete only this node and its incident edges, with confirmation.
@@ -1019,7 +1092,8 @@ export default function App() {
           <Show when={modal() === "delete"}>
             <p>
               Delete “{selected()?.label}” and its {links().length} incident
-              connections? All other nodes will remain. You can undo this.
+              connections? <Show when={deleteSplit()}>{deleteSplit()} </Show>
+              All other nodes will remain. You can undo this.
             </p>
           </Show>
           <Show when={modal() === "new" || modal() === "example"}>

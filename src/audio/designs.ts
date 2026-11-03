@@ -33,7 +33,15 @@ export const designs: { id: VariantId; name: string; guide: string }[] = [
   },
 ];
 export interface CueEvent {
-  kind: "navigate" | "boundary" | "edit" | "orient";
+  kind:
+    | "navigate"
+    | "boundary"
+    | "edit"
+    | "orient"
+    | "split"
+    | "better"
+    | "worse"
+    | "overlap";
   pitchStep: number;
   /** Horizontal position step, -4 (far left) to 4 (far right). */
   panStep: number;
@@ -106,6 +114,26 @@ export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
     return [{ ...tone(180, 0, 0.16, "triangle", 0.55), endFrequency: 120 }];
   if (event.kind === "edit")
     return [tone(523.25, 0, 0.09), tone(659.25, 0.11, 0.14)];
+  // Layout and connectivity cues are shared by all designs.
+  if (event.kind === "better")
+    return [tone(659.25, 0, 0.07), tone(987.77, 0.08, 0.1)];
+  if (event.kind === "worse")
+    return [
+      tone(493.88, 0, 0.07, "triangle"),
+      tone(329.63, 0.08, 0.1, "triangle"),
+    ];
+  if (event.kind === "overlap")
+    // Two close frequencies beat audibly, like a rough buzz.
+    return [
+      tone(220, 0, 0.22, "triangle", 0.4),
+      tone(233, 0, 0.22, "triangle", 0.4),
+    ];
+  if (event.kind === "split")
+    return [
+      tone(523.25, 0, 0.1),
+      tone(415.3, 0.12, 0.1),
+      tone(311.13, 0.24, 0.18, "triangle"),
+    ];
   if (variant === "pitch") return [at(frequency)];
   if (variant === "rhythm") {
     if (!event.connections) return [tone(220, 0, 0.22)];
@@ -154,4 +182,21 @@ export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
   if (event.connections >= 3)
     return [tone(329.63, 0, 0.12), tone(493.88, 0.15, 0.18, "sine", 0.45)];
   return [];
+}
+
+/** Egocentric sweep: each connected node sounds in clock order from its
+ * direction. Up sounds higher, down lower; nearer nodes are louder. */
+export function sweepTones(
+  items: { angle: number; distance: number }[],
+): Tone[] {
+  return items.slice(0, 8).map((item, i) => ({
+    ...tone(
+      392 * 2 ** ((Math.cos(item.angle) * 7) / 12),
+      i * 0.2,
+      0.12,
+      "sine",
+      0.6 - Math.min(0.3, item.distance / 2000),
+    ),
+    pan: Math.sin(item.angle) * 0.8,
+  }));
 }
