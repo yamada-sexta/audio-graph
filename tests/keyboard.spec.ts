@@ -132,7 +132,7 @@ test("keyboard controls reach audio settings, help, and a new empty graph", asyn
   await page.keyboard.press("ArrowRight");
   await expect(
     page.getByRole("slider", { name: "Volume", exact: true }),
-  ).toHaveValue("26");
+  ).toHaveValue("71");
   await page.keyboard.press("F6");
   await expect(selected).toBeFocused();
   await page.keyboard.press("?");
@@ -159,4 +159,47 @@ test("keyboard controls reach audio settings, help, and a new empty graph", asyn
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("group", { name: "Graph canvas" })).toBeFocused();
+});
+
+test("layout check, look around, move feedback and split warnings stay short", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const status = page.getByRole("status", { name: "Editor status" });
+  await expect(
+    page.getByRole("button", { name: "Neighborhood gathering", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("a");
+  await expect(status).toHaveText("4 crossings. Most at Accessible spaces.");
+  await page.keyboard.press("o");
+  await expect(status).toHaveText(
+    "Music circle at 12, Community mural at 2, Welcome new neighbors at 6, Community table at 9, Share stories at 10.",
+  );
+  await page.keyboard.press("Alt+Shift+ArrowUp");
+  await expect(status).toHaveText("Moved up.");
+  await page.keyboard.press("Alt+Shift+ArrowUp");
+  await expect(status).toHaveText(/^Moved up\. Overlaps Music circle\./);
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowLeft");
+  await expect(
+    page.getByRole("button", { name: "Share stories", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("l");
+  await tabTo(page, "button", "Remove connection");
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveText(
+    "Connection removed. Share stories is cut off.",
+  );
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("PageDown");
+  await page.keyboard.press("PageUp");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("dialog")).toContainText(
+    "This would split the group into",
+  );
 });

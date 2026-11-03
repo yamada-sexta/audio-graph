@@ -63,9 +63,18 @@ export class AudioPlayer {
   }
 
   play(event: CueEvent, settings: AudioSettings, speech = "", preview = false) {
+    this.playTones(cueFor(settings.variant, event), settings, speech, preview);
+  }
+
+  playTones(
+    cue: Tone[],
+    settings: AudioSettings,
+    speech = "",
+    preview = false,
+  ) {
     this.stop();
     const generation = this.generation;
-    const tones = settings.cues ? cueFor(settings.variant, event) : [];
+    const tones = settings.cues ? cue : [];
     const wait = tones.length && !preview ? settings.delay : 0;
     this.timer = setTimeout(() => {
       if (generation !== this.generation) return;

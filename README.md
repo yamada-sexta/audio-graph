@@ -26,7 +26,9 @@ Graph commands apply while a node or the empty canvas is focused. Native text fi
 | Enter / F2                          | Rename the selected node.                                                                                  |
 | C, then navigation keys, then Enter | Connect the starting node to the selected target. Escape cancels.                                          |
 | L                                   | Open incident connections to review, follow, label, change directionality, or remove an edge.              |
-| Alt + arrows                        | Move the node 20 pixels without changing its edges. Add Shift for 80 pixels.                               |
+| Alt + arrows                        | Move the node 20 pixels without changing its edges. Add Shift for 80 pixels. Reports layout changes.       |
+| O                                   | Look around: connected nodes by clock direction (12 is up), with a spatial sound sweep.                    |
+| A                                   | Check layout: count overlapping nodes and crossing lines, and name the node with the most problems.        |
 | Delete / Backspace                  | Confirm deletion of this node and its incident edges. Other nodes remain.                                  |
 | Ctrl/⌘ Z / Ctrl/⌘ Shift Z           | Undo / redo.                                                                                               |
 | Space                               | Describe the node and its connections; play its orientation cue if audio is enabled.                       |
@@ -44,6 +46,15 @@ Arrow navigation follows canvas position independently of connectivity. **L → 
 The model stores independent `nodes` and `edges` arrays. It supports cycles, multiple incoming connections, reciprocal edges, parallel edges, self-connections and disconnected nodes. There is no root, parent, subtree or acyclicity requirement. The canvas renders each edge, with arrowheads for directed edges.
 
 **C** creates an undirected edge between any two selected nodes, including the same node. In **L**, select an edge to edit its label or enable directionality from its stored source to target. To create a reverse edge, start another connection from the other node. Removing a connection preserves both endpoints. Deleting a node removes only that node and its incident edges.
+
+## Layout and connectivity feedback
+
+Sighted readers notice overlaps, crossing lines and isolated groups at a glance. These features give the same information without sight, and say only what is needed.
+
+- **Moving a node** (Alt + arrows) adds only what changed: `Moved up. Overlaps Music circle.`, `1 fewer crossing.`, `Clear of other nodes.` If nothing changed, it says `Moved up.` A rising pair of notes means the layout improved, a falling pair means it got worse, and a buzz means overlap.
+- **A** gives a one-line layout summary, such as `4 crossings. Most at Accessible spaces.` or `Layout clear.` Crossings are measured as straight lines between node centres, as drawn.
+- **O** lists connected nodes clockwise from 12 o'clock, such as `Music circle at 12, Community mural at 2.` With audio on, each node then sounds in turn from its side: higher if it is above, lower if below, and louder if it is closer.
+- **Split warnings.** If deleting a node would split a connected group, the delete dialog says so, for example `Share stories would be cut off.` Removing a connection that splits a group is announced afterwards with a falling three-note motif. Edits that do not split anything are reported as before.
 
 ## Audio designs
 
