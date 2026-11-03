@@ -1,22 +1,35 @@
-export type VariantId = "pitch" | "rhythm" | "separator";
+import type { Direction } from "../model";
+export type VariantId = "pitch" | "rhythm" | "timbre" | "movement" | "quiet";
 export const designs: { id: VariantId; name: string; guide: string }[] = [
   {
     id: "pitch",
-    name: "Two tones",
+    name: "Pitch position",
     guide:
-      "Incoming first, low tone. Outgoing second, high tone. Each connection raises its tone one semitone, up to 12. The lowest tone means zero.",
+      "Higher nodes sound higher; nodes further left or right sound from that side. Pitch follows vertical position and stereo pan follows horizontal position on the graph, not hierarchy. Positions outside the range share an endpoint tone or side.",
   },
   {
     id: "rhythm",
-    name: "Counted sounds",
+    name: "Connection rhythm",
     guide:
-      "One low sound per incoming edge, a pause, then one high sound per outgoing edge. Zero edges means no sounds in that group.",
+      "One pulse per connection, up to four. Five or more connections use three short pulses and one long pulse. An isolated node has one long low tone.",
   },
   {
-    id: "separator",
-    name: "Counted sounds + separator",
+    id: "timbre",
+    name: "Node voices",
     guide:
-      "One beep per incoming edge, one unpitched noise marker, then one beep per outgoing edge. Both counts use the same sound. Zero edges means silence in that group.",
+      "Nodes receive one of four stable textures: round, hollow, bell, or soft reed. The texture stays with the node when it moves. Textures repeat.",
+  },
+  {
+    id: "movement",
+    name: "Movement motifs",
+    guide:
+      "Up: rising pair. Down: falling pair. Left: two lower notes. Right: two higher notes. Space repeats the selected node’s position.",
+  },
+  {
+    id: "quiet",
+    name: "Quiet landmarks",
+    guide:
+      "Navigation sounds only at isolated nodes or junctions with at least three connections. Space gives position on demand. Edits and boundaries still have sounds.",
   },
 ];
 export interface CueEvent {
@@ -29,9 +42,12 @@ export interface CueEvent {
     | "better"
     | "worse"
     | "overlap";
-  panStep?: number;
-  incoming: number;
-  outgoing: number;
+  pitchStep: number;
+  /** Horizontal position step, -4 (far left) to 4 (far right). */
+  panStep: number;
+  connections: number;
+  voice: number;
+  direction?: Direction;
 }
 export interface Tone {
   frequency: number;
@@ -40,10 +56,6 @@ export interface Tone {
   wave: OscillatorType;
   gain: number;
   endFrequency?: number;
-  /** Time to reach peak loudness; defaults to a short percussive attack. */
-  attack?: number;
-  /** Unpitched noise texture for separators; frequency and wave are ignored. */
-  noise?: boolean;
   /** Stereo position, -1 (left) to 1 (right). Omitted cues play centred. */
   pan?: number;
 }
@@ -68,8 +80,8 @@ export function readSettings(value: unknown): AudioSettings {
   return {
     variant: designs.some((d) => d.id === s.variant) ? s.variant! : "pitch",
     volume:
-      typeof s.volume === "number" && Number.isFinite(s.volume) && s.volume > 0
-        ? Math.max(1, Math.min(100, s.volume))
+      typeof s.volume === "number" && Number.isFinite(s.volume)
+        ? Math.max(0, Math.min(100, s.volume))
         : 70,
     delay:
       typeof s.delay === "number" && Number.isFinite(s.delay)
@@ -81,21 +93,10 @@ export function readSettings(value: unknown): AudioSettings {
 const tone = (
   frequency: number,
   start = 0,
-  duration = 0.14,
+  duration = 0.12,
   wave: OscillatorType = "sine",
   gain = 0.65,
-): Tone => ({
-  frequency,
-  start,
-  duration,
-  wave,
-  gain,
-});
-function pulseGroup(count: number, frequency: number): Tone[] {
-  return Array.from({ length: count }, (_, i) =>
-    tone(frequency, i * 0.12, 0.06),
-  );
-}
+): Tone => ({ frequency, start, duration, wave, gain });
 /** Canvas position to pitch and pan steps: higher nodes are higher steps. */
 export function positionSteps(x: number, y: number) {
   return {
@@ -114,14 +115,15 @@ function stepPan(step: number) {
   return Math.max(-4, Math.min(4, Math.round(step))) * 0.2;
 }
 export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
+  const frequency = stepFrequency(event.pitchStep);
+  const pan = stepPan(event.panStep);
+  // Position tones carry both axes: pitch for vertical, pan for horizontal.
+  const at = (...args: Parameters<typeof tone>): Tone => ({
+    ...tone(...args),
+    pan,
+  });
   if (event.kind === "boundary")
-    return [
-      {
-        ...tone(180, 0, 0.16, "triangle", 0.55),
-        wave: "triangle",
-        endFrequency: 120,
-      },
-    ];
+    return [{ ...tone(180, 0, 0.16, "triangle", 0.55), endFrequency: 120 }];
   if (event.kind === "edit")
     return [tone(523.25, 0, 0.09), tone(659.25, 0.11, 0.14)];
   // Layout and connectivity cues are shared by all designs.
@@ -144,50 +146,59 @@ export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
       tone(415.3, 0.12, 0.1),
       tone(311.13, 0.24, 0.18, "triangle"),
     ];
-  if (variant === "pitch")
-    return [
-      {
-        ...tone(220 * 2 ** (Math.min(12, event.incoming) / 12)),
-        pan: stepPan(event.panStep ?? 0),
-      },
-      {
-        ...tone(660 * 2 ** (Math.min(12, event.outgoing) / 12), 0.22),
-        pan: stepPan(event.panStep ?? 0),
-      },
-    ];
-  if (variant === "separator") {
-    const incoming = pulseGroup(event.incoming, 440);
-    const markerStart =
-      (incoming.length
-        ? incoming.at(-1)!.start + incoming.at(-1)!.duration
-        : 0) + 0.12;
-    const separator = [
-      { ...tone(0, markerStart, 0.1, "sine", 0.4), noise: true },
-    ];
-    const outgoingStart = markerStart + 0.22;
-    return incoming.concat(
-      separator,
-      pulseGroup(event.outgoing, 440).map((t) => ({
-        ...t,
-        start: t.start + outgoingStart,
-      })),
+  if (variant === "pitch") return [at(frequency)];
+  if (variant === "rhythm") {
+    if (!event.connections) return [tone(220, 0, 0.22)];
+    if (event.connections > 4)
+      return [0, 0.09, 0.18]
+        .map((t) => tone(440, t, 0.05))
+        .concat(tone(440, 0.32, 0.16));
+    return Array.from({ length: event.connections }, (_, i) =>
+      tone(440, i * 0.12, 0.06),
     );
   }
-  const incoming = pulseGroup(event.incoming, 220);
-  const outgoingStart =
-    (incoming.length ? incoming.at(-1)!.start + incoming.at(-1)!.duration : 0) +
-    0.3;
-  return incoming.concat(
-    pulseGroup(event.outgoing, 660).map((t) => ({
-      ...t,
-      start: t.start + outgoingStart,
-    })),
-  );
+  if (variant === "timbre") {
+    switch (event.voice) {
+      case 0:
+        return [tone(392, 0, 0.17)];
+      case 1:
+        return [tone(392, 0, 0.17, "triangle", 0.7)];
+      case 2:
+        return [
+          tone(392, 0, 0.2, "sine", 0.5),
+          tone(784, 0, 0.1, "sine", 0.18),
+        ];
+      default:
+        return [
+          tone(392, 0, 0.17, "sine", 0.48),
+          tone(1176, 0, 0.17, "sine", 0.13),
+        ];
+    }
+  }
+  if (variant === "movement") {
+    if (event.kind === "orient" || !event.direction)
+      return [at(frequency, 0, 0.08), at(frequency, 0.13, 0.1)];
+    switch (event.direction) {
+      case "up":
+        return [tone(392, 0, 0.08), tone(523.25, 0.12, 0.1)];
+      case "down":
+        return [tone(523.25, 0, 0.08), tone(392, 0.12, 0.1)];
+      case "left":
+        return [tone(329.63, 0, 0.07), tone(329.63, 0.12, 0.07)];
+      case "right":
+        return [tone(523.25, 0, 0.07), tone(523.25, 0.12, 0.07)];
+    }
+  }
+  if (event.kind === "orient") return [at(frequency, 0, 0.2)];
+  if (!event.connections) return [tone(220, 0, 0.18)];
+  if (event.connections >= 3)
+    return [tone(329.63, 0, 0.12), tone(493.88, 0.15, 0.18, "sine", 0.45)];
+  return [];
 }
 
 /** Sweep, one connection at a time in clock order. Each plays the selected
  * node (hollow tone) and the connected node (plain tone), each at its own
- * canvas position using positional pitch and stereo pan. Order shows direction:
+ * canvas position, as in "Pitch position". Order shows direction:
  * outgoing this→other, incoming other→this, both ways this→other→this,
  * undirected a fast this→other→this→other. */
 export function sweepTones(

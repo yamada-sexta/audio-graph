@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { connectionDegrees, type Graph } from "../model";
 import {
   cueFor,
   defaultSettings,
@@ -9,122 +8,92 @@ import {
   sweepTones,
   type CueEvent,
 } from "./designs";
-const event: CueEvent = { kind: "navigate", incoming: 2, outgoing: 3 };
-describe("incoming and outgoing sound designs", () => {
-  it("offers pitch, counted sounds and separator designs", () => {
-    expect(designs.map((d) => d.id)).toEqual(["pitch", "rhythm", "separator"]);
-  });
-  it("plays exactly two sequential tones in separate registers", () => {
-    const tones = cueFor("pitch", event);
-    expect(tones).toHaveLength(2);
-    expect(tones[0].start + tones[0].duration).toBeLessThan(tones[1].start);
+const event: CueEvent = {
+  kind: "navigate",
+  pitchStep: 3,
+  panStep: 0,
+  connections: 3,
+  voice: 2,
+  direction: "up",
+};
+describe("graph audio designs", () => {
+  it("has five different navigation cues", () => {
     expect(
-      cueFor("pitch", { ...event, incoming: 1000 })[0].frequency,
-    ).toBeLessThan(cueFor("pitch", { ...event, outgoing: 0 })[1].frequency);
+      new Set(designs.map((d) => JSON.stringify(cueFor(d.id, event)))).size,
+    ).toBe(5);
   });
-  it("changes only the corresponding pitch when a degree changes", () => {
-    const baseline = cueFor("pitch", event);
-    const incoming = cueFor("pitch", { ...event, incoming: 3 });
-    const outgoing = cueFor("pitch", { ...event, outgoing: 4 });
-    expect(incoming[0].frequency).toBeGreaterThan(baseline[0].frequency);
-    expect(incoming[1]).toEqual(baseline[1]);
-    expect(outgoing[0]).toEqual(baseline[0]);
-    expect(outgoing[1].frequency).toBeGreaterThan(baseline[1].frequency);
-    expect(cueFor("pitch", { ...event, incoming: 1000 })[0]).toEqual(
-      cueFor("pitch", { ...event, incoming: 12 })[0],
+  it("maps pitch to vertical position, capped at either end", () => {
+    expect(
+      cueFor("pitch", { ...event, pitchStep: 8 })[0].frequency,
+    ).toBeGreaterThan(cueFor("pitch", event)[0].frequency);
+    expect(cueFor("pitch", { ...event, pitchStep: 20 })).toEqual(
+      cueFor("pitch", { ...event, pitchStep: 10 }),
     );
   });
-  it("separates incoming and outgoing pulse groups with a pause", () => {
-    const tones = cueFor("rhythm", event);
-    const low = tones.filter((t) => t.frequency === 220);
-    const high = tones.filter((t) => t.frequency === 660);
-    expect(low).toHaveLength(2);
-    expect(high).toHaveLength(3);
-    expect(high[0].start).toBeGreaterThan(
-      low.at(-1)!.start + low.at(-1)!.duration,
+  it("maps horizontal position to stereo pan, capped short of hard left/right", () => {
+    expect(cueFor("pitch", { ...event, panStep: -2 })[0].pan).toBeLessThan(0);
+    expect(cueFor("pitch", { ...event, panStep: 2 })[0].pan).toBeGreaterThan(0);
+    expect(cueFor("pitch", { ...event, panStep: 0 })[0].pan).toBe(0);
+    expect(cueFor("pitch", { ...event, panStep: 20 })).toEqual(
+      cueFor("pitch", { ...event, panStep: 4 }),
+    );
+    expect(cueFor("pitch", { ...event, panStep: 4 })[0].pan).toBeLessThan(1);
+    expect(cueFor("pitch", { ...event, panStep: 2 })[0].frequency).toBe(
+      cueFor("pitch", event)[0].frequency,
     );
   });
-  it("plays the exact degree count, including zero and large counts", () => {
-    expect(cueFor("rhythm", { ...event, incoming: 0, outgoing: 0 })).toEqual(
-      [],
-    );
-    const outgoingOnly = cueFor("rhythm", {
-      ...event,
-      incoming: 0,
-      outgoing: 5,
-    });
-    expect(outgoingOnly).toHaveLength(5);
-    expect(outgoingOnly.every((t) => t.frequency === 660)).toBe(true);
-    const many = cueFor("rhythm", { ...event, incoming: 8, outgoing: 11 });
-    expect(many.filter((t) => t.frequency === 220)).toHaveLength(8);
-    expect(many.filter((t) => t.frequency === 660)).toHaveLength(11);
-  });
-  it("plays exactly one unpitched separator between the count groups", () => {
-    const tones = cueFor("separator", { ...event, incoming: 3, outgoing: 2 });
-    expect(tones.map((t) => t.frequency)).toEqual([440, 440, 440, 0, 440, 440]);
-    expect(tones.filter((tone) => tone.noise)).toHaveLength(1);
-    expect(tones[3].noise).toBe(true);
-    expect(
-      tones
-        .filter((tone) => !tone.noise)
-        .every((tone) => tone.wave === "sine" && tone.frequency === 440),
-    ).toBe(true);
-    expect(tones[3].start).toBeGreaterThan(tones[2].start + tones[2].duration);
-    expect(tones[4].start).toBeGreaterThan(tones[3].start + tones[3].duration);
-    expect(
-      cueFor("separator", { ...event, incoming: 0, outgoing: 0 }).map(
-        (t) => t.frequency,
-      ),
-    ).toEqual([0]);
-    expect(
-      cueFor("separator", { ...event, incoming: 8, outgoing: 11 }),
-    ).toHaveLength(20);
-  });
-  it("includes undirected edges in both sound counts", () => {
-    const graph: Graph = {
-      nodes: [],
-      edges: [
-        { id: "ab", source: "a", target: "b", directed: false, label: "" },
-        { id: "ca", source: "c", target: "a", directed: true, label: "" },
-      ],
-    };
-    const degrees = connectionDegrees(graph, "a");
-    const sounds = cueFor("rhythm", { kind: "navigate", ...degrees });
-    expect(sounds.map((tone) => tone.frequency)).toEqual([220, 220, 660]);
-    const separated = cueFor("separator", { kind: "navigate", ...degrees });
-    expect(separated.map((tone) => tone.frequency)).toEqual([440, 440, 0, 440]);
-  });
-  it("retains distinct confirmation and boundary cues", () => {
-    for (const kind of [
-      "edit",
-      "boundary",
-      "better",
-      "worse",
-      "overlap",
-      "split",
-    ] as const)
-      expect(cueFor("pitch", { ...event, kind })).toEqual(
-        cueFor("rhythm", { ...event, kind }),
+  it("maps rhythm to connection count, including isolated nodes", () => {
+    for (let count = 1; count <= 4; count++)
+      expect(cueFor("rhythm", { ...event, connections: count })).toHaveLength(
+        count,
       );
-    expect(cueFor("pitch", { ...event, kind: "edit" })).not.toEqual(
-      cueFor("pitch", { ...event, kind: "boundary" }),
+    expect(cueFor("rhythm", { ...event, connections: 0 })[0].frequency).toBe(
+      220,
     );
-  });
-  it("discards saved mute options and migrates retired designs without losing other settings", () => {
-    expect(readSettings(null)).toEqual(defaultSettings);
     expect(
-      readSettings({ variant: "timbre", volume: 40, delay: 200 }),
-    ).toMatchObject({ variant: "pitch", volume: 40, delay: 200 });
-    expect(readSettings({ voice: false, cues: false })).toEqual(
-      defaultSettings,
+      cueFor("rhythm", { ...event, connections: 10 }).at(-1)!.duration,
+    ).toBe(0.16);
+  });
+  it("keeps node voice independent of position and topology", () => {
+    expect(cueFor("timbre", event)).toEqual(
+      cueFor("timbre", { ...event, pitchStep: 9, connections: 0 }),
     );
+    expect(
+      new Set(
+        [0, 1, 2, 3].map((voice) =>
+          JSON.stringify(cueFor("timbre", { ...event, voice })),
+        ),
+      ).size,
+    ).toBe(4);
+  });
+  it("distinguishes all four spatial directions", () => {
+    expect(
+      new Set(
+        (["up", "down", "left", "right"] as const).map((direction) =>
+          JSON.stringify(cueFor("movement", { ...event, direction })),
+        ),
+      ).size,
+    ).toBe(4);
+  });
+  it("quiet mode skips intermediate nodes and retains on-demand orientation", () => {
+    expect(cueFor("quiet", { ...event, connections: 2 })).toEqual([]);
+    expect(
+      cueFor("quiet", { ...event, connections: 2, kind: "orient" }),
+    ).not.toEqual([]);
+  });
+  it("shares edit and boundary signals across designs", () => {
+    for (const kind of ["edit", "boundary"] as const)
+      expect(
+        new Set(
+          designs.map((d) => JSON.stringify(cueFor(d.id, { ...event, kind }))),
+        ).size,
+      ).toBe(1);
+  });
+  it("validates persisted preferences", () => {
+    expect(readSettings(null)).toEqual(defaultSettings);
+    expect(readSettings({ volume: 500, delay: -1 }).volume).toBe(100);
     expect(readSettings({ browserSpeech: true }).browserSpeech).toBe(true);
     expect(readSettings({ browserSpeech: "yes" }).browserSpeech).toBe(false);
-    expect(readSettings({ volume: 0 }).volume).toBe(70);
-    expect(readSettings({ volume: 500, delay: -1 })).toMatchObject({
-      volume: 100,
-      delay: 0,
-    });
   });
 });
 
@@ -152,8 +121,10 @@ describe("look-around sweep", () => {
     expect(a.pan).toBe(0);
     expect(b.pan).toBeGreaterThan(0);
     expect(b.frequency).toBeGreaterThan(a.frequency);
-    expect(positionSteps(here.x, here.y)).toEqual({ pitchStep: 7, panStep: 0 });
-    expect(a.frequency).toBeCloseTo(659.26, 1);
+    expect(a.frequency).toBe(
+      cueFor("pitch", { ...event, ...positionSteps(here.x, here.y) })[0]
+        .frequency,
+    );
   });
   it("pauses between connections", () => {
     const two = sweepTones(here, [

@@ -158,11 +158,11 @@ test("keyboard controls reach audio settings, instructions, and a new empty grap
   await expect(
     page.getByRole("button", { name: /enable audio|disable audio/i }),
   ).toHaveCount(0);
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 5; i++) {
     await page.keyboard.press(String(i));
     await expect(
       page.getByRole("combobox", { name: "Sound design" }),
-    ).toHaveValue(["pitch", "rhythm", "separator"][i - 1]);
+    ).toHaveValue(["pitch", "rhythm", "timbre", "movement", "quiet"][i - 1]);
     await expect(selected).toBeFocused();
   }
   await tabTo(page, "slider", "Volume");

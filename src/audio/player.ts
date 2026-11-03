@@ -8,7 +8,7 @@ import {
 export class AudioPlayer {
   private context: AudioContext | undefined;
   private master: GainNode | undefined;
-  private active = new Set<AudioScheduledSourceNode>();
+  private active = new Set<OscillatorNode>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private speechTimer: ReturnType<typeof setTimeout> | undefined;
   private generation = 0;
@@ -215,39 +215,20 @@ export class AudioPlayer {
   private render(tones: Tone[]) {
     const context = this.context!;
     for (const tone of tones) {
+      const oscillator = context.createOscillator();
       const envelope = context.createGain();
       const start = context.currentTime + tone.start + 0.005;
-      let source: AudioScheduledSourceNode;
-      if (tone.noise) {
-        const buffer = context.createBuffer(
-          1,
-          Math.ceil(context.sampleRate * tone.duration),
-          context.sampleRate,
+      oscillator.type = tone.wave;
+      oscillator.frequency.setValueAtTime(tone.frequency, start);
+      if (tone.endFrequency)
+        oscillator.frequency.exponentialRampToValueAtTime(
+          tone.endFrequency,
+          start + tone.duration,
         );
-        const samples = buffer.getChannelData(0);
-        for (let i = 0; i < samples.length; i++)
-          samples[i] = Math.random() * 2 - 1;
-        const noise = context.createBufferSource();
-        noise.buffer = buffer;
-        source = noise;
-      } else {
-        const oscillator = context.createOscillator();
-        oscillator.type = tone.wave;
-        oscillator.frequency.setValueAtTime(tone.frequency, start);
-        if (tone.endFrequency)
-          oscillator.frequency.exponentialRampToValueAtTime(
-            tone.endFrequency,
-            start + tone.duration,
-          );
-        source = oscillator;
-      }
       envelope.gain.setValueAtTime(0, start);
-      envelope.gain.linearRampToValueAtTime(
-        tone.gain,
-        start + (tone.attack ?? 0.008),
-      );
+      envelope.gain.linearRampToValueAtTime(tone.gain, start + 0.008);
       envelope.gain.exponentialRampToValueAtTime(0.001, start + tone.duration);
-      source.connect(envelope);
+      oscillator.connect(envelope);
       // StereoPannerNode is missing from some older browsers; play centred there.
       const panner =
         tone.pan && context.createStereoPanner
@@ -258,15 +239,15 @@ export class AudioPlayer {
         envelope.connect(panner);
         panner.connect(this.master!);
       } else envelope.connect(this.master!);
-      this.active.add(source);
-      source.onended = () => {
-        this.active.delete(source);
-        source.disconnect();
+      this.active.add(oscillator);
+      oscillator.onended = () => {
+        this.active.delete(oscillator);
+        oscillator.disconnect();
         envelope.disconnect();
         panner?.disconnect();
       };
-      source.start(start);
-      source.stop(start + tone.duration + 0.01);
+      oscillator.start(start);
+      oscillator.stop(start + tone.duration + 0.01);
     }
   }
 
