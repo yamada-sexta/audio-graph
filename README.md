@@ -68,7 +68,7 @@ Press **F8** or **Enable audio** after each page load. Audio does not start auto
 | Movement motifs   | Up rises, Down falls, Left uses two low notes, Right uses two high notes. Space provides position on demand.                                                                  |
 | Quiet landmarks   | Navigation sounds only for isolated nodes and junctions with three or more incident edges. Space provides position on demand.                                                 |
 
-All designs share boundary and edit-confirmation sounds. Web Audio synthesizes the cues; there are no downloaded audio assets. These mappings are research candidates, not validated accessibility findings.
+All designs share boundary and edit-confirmation sounds. Web Audio synthesizes the cues; there are no downloaded audio assets. These mappings are research candidates, not validated accessibility findings. See [docs/FEATURES.md](docs/FEATURES.md) for the feature inventory, missing features, and comparison with related work.
 
 - **Non-speech cues** toggles synthesized feedback independently of text information.
 - **Volume** starts at 70%. **Cue delay** starts at 150 ms and ranges from 0–1,000 ms. Previews bypass the delay.
