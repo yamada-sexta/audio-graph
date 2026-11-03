@@ -38,6 +38,7 @@ import {
   splitBy,
 } from "./analysis";
 import {
+  cueFor,
   defaultSettings,
   designs,
   positionSteps,
@@ -47,6 +48,12 @@ import {
   type CueEvent,
   type VariantId,
 } from "./audio/designs";
+import {
+  audioIcon,
+  audioIcons,
+  prependAudioIcon,
+  type AudioIconId,
+} from "./audio/icons";
 import { AudioPlayer } from "./audio/player";
 import { GraphCanvas, type GraphCanvasHandle } from "./components/GraphCanvas";
 import "./App.css";
@@ -66,8 +73,6 @@ export default function App() {
       const saved = JSON.parse(raw);
       initial = importGraph(JSON.stringify(saved.document ?? saved.map));
       initialSettings = readSettings(saved.settings);
-      if (saved.speechVersion !== 1)
-        initialSettings = { ...initialSettings, voice: true };
     }
   } catch {
     loadError =
@@ -79,7 +84,6 @@ export default function App() {
     future: [],
   });
   const [settings, setSettings] = createSignal<AudioSettings>(initialSettings);
-  const [activated, setActivated] = createSignal(true);
   const [error, setError] = createSignal(loadError);
   const [message, setMessage] = createSignal("");
   const [saved, setSaved] = createSignal(false);
@@ -97,17 +101,18 @@ export default function App() {
   let textInput!: HTMLInputElement, fileInput!: HTMLInputElement;
   let saveTimer: ReturnType<typeof setTimeout>,
     announceTimer: ReturnType<typeof setTimeout>;
-  const player = new AudioPlayer(setError);
+  const [voiceStatus, setVoiceStatus] = createSignal("Loading browser voice…");
+  const player = new AudioPlayer(setError, setVoiceStatus);
   let audioReady = false;
   let audioStarting: Promise<boolean> | undefined;
   let soundRequest = 0;
-  let speechUnlocked = false;
   let narratedDialog: HTMLDialogElement | null = null;
   const state = () => history().present;
   const graph = () => state().graph;
   const selected = createMemo(() =>
     graph().nodes.find((n) => n.id === state().selectedId),
   );
+  const selectedIcon = createMemo(() => audioIcon(selected()?.audioIcon));
   const links = createMemo(() =>
     selected() ? incidentEdges(graph(), selected()!.id) : [],
   );
@@ -129,18 +134,12 @@ export default function App() {
     announceTimer = setTimeout(() => setMessage(text), 20);
   }
   function speakText(text: string) {
-    if (
-      !speechUnlocked ||
-      !activated() ||
-      !settings().voice ||
-      !speechSupported
-    )
-      return;
+    if (!speechSupported) return;
     soundRequest++;
     player.speak(text);
   }
   function readInstructions() {
-    speakText(instructions.textContent!.replace(/\s+/g, " ").trim());
+    speakText(instructions.innerText.replace(/\s+/g, " ").trim());
   }
   function describeControl(element: HTMLElement) {
     const input = element as HTMLInputElement;
@@ -188,6 +187,7 @@ export default function App() {
   }
   function onAppChange(event: Event) {
     const element = event.target as HTMLElement;
+    if (element.id === "node-audio-icon") return;
     if (element.matches("select,input[type=checkbox],input[type=range]"))
       speakText(describeControl(element));
   }
@@ -225,10 +225,9 @@ export default function App() {
     return audioStarting;
   }
   async function sound(kind: CueEvent["kind"], speech?: string) {
-    if (!activated()) return;
     const request = ++soundRequest;
     const ready = await ensureAudio();
-    if (!activated() || request !== soundRequest) return;
+    if (request !== soundRequest) return;
     if (!ready) {
       speakText(
         speech ??
@@ -237,17 +236,53 @@ export default function App() {
       return;
     }
     const node = selected();
-    player.play(
-      {
-        kind,
-        incoming: node ? connectionDegrees(graph(), node.id).incoming : 0,
-        outgoing: node ? connectionDegrees(graph(), node.id).outgoing : 0,
-        panStep: node ? positionSteps(node.x, node.y).panStep : 0,
-      },
+    const tones = cueFor(settings().variant, {
+      kind,
+      incoming: node ? connectionDegrees(graph(), node.id).incoming : 0,
+      outgoing: node ? connectionDegrees(graph(), node.id).outgoing : 0,
+      panStep: node ? positionSteps(node.x, node.y).panStep : 0,
+    });
+    player.playTones(
+      kind === "navigate" || kind === "orient"
+        ? prependAudioIcon(node?.audioIcon, tones)
+        : tones,
       settings(),
       speech ?? (node ? describeNode(graph(), node.id) : "Empty graph."),
     );
   }
+  async function previewAudioIcon(id = selected()?.audioIcon, speech?: string) {
+    const icon = audioIcon(id);
+    if (!icon)
+      return announce(speech ?? "This node has no additional audio icon.");
+    const request = ++soundRequest;
+    const ready = await ensureAudio();
+    if (request !== soundRequest) return;
+    const text = speech ?? `${icon.name}. ${icon.description}`;
+    if (ready) player.playTones(icon.tones, settings(), text);
+    else speakText(text);
+  }
+  function changeAudioIcon(id: AudioIconId | undefined) {
+    if (!selected() || id === selected()!.audioIcon) return;
+    try {
+      const text = `${selected()!.label}: ${audioIcon(id)?.name ?? "no additional audio icon"}.`;
+      setHistory((history) =>
+        commit(
+          history,
+          editGraph(history.present, {
+            type: "set-audio-icon",
+            id: selected()!.id,
+            audioIcon: id,
+          }),
+        ),
+      );
+      setError("");
+      announce(text, false);
+      void previewAudioIcon(id, text);
+    } catch (error) {
+      boundary((error as Error).message);
+    }
+  }
+
   function selectNode(id: string, focus = true) {
     // Native dialog close restores its opener before we focus the edited node.
     // That intermediate focus must not overwrite the edit's selection.
@@ -376,10 +411,9 @@ export default function App() {
     const list = bearings(graph(), origin.id);
     const text = describeBearings(list);
     announce(text, false);
-    if (!activated()) return;
     const request = ++soundRequest;
     const ready = await ensureAudio();
-    if (!activated() || request !== soundRequest) return;
+    if (request !== soundRequest) return;
     if (ready) player.playTones(sweepTones(origin, list), settings(), text);
     else speakText(text);
   }
@@ -484,19 +518,6 @@ export default function App() {
     closeModal();
     selectNode(id);
   }
-  async function toggleAudio() {
-    if (activated()) {
-      stopAudio();
-      setActivated(false);
-      announce("Audio disabled.");
-      return;
-    }
-    setActivated(true);
-    if (await ensureAudio()) {
-      setError("");
-      announce("Audio enabled.");
-    }
-  }
   function updateSettings(patch: Partial<AudioSettings>) {
     stopAudio();
     setSettings((s) => ({ ...s, ...patch }));
@@ -572,6 +593,10 @@ export default function App() {
         event.preventDefault();
         describeSelection();
         break;
+      case "i":
+        event.preventDefault();
+        void previewAudioIcon();
+        break;
       case "o":
         event.preventDefault();
         lookAround();
@@ -630,9 +655,6 @@ export default function App() {
       event.preventDefault();
       focusGraph();
       void sound("orient");
-    } else if (event.key === "F8") {
-      event.preventDefault();
-      void toggleAudio();
     } else if (event.key === "Escape") {
       event.preventDefault();
       stopAudio();
@@ -689,7 +711,6 @@ export default function App() {
         JSON.stringify({
           document: JSON.parse(exportGraph(state())),
           settings: settings(),
-          speechVersion: 1,
         }),
       );
       setSaved(true);
@@ -718,17 +739,10 @@ export default function App() {
     }
   });
   onMount(() => {
+    player.prepareSpeech();
     instructions.focus();
-    const unlockAudio = (event: Event) => {
-      if (!speechUnlocked) {
-        speechUnlocked = true;
-        const explicitRead =
-          event instanceof KeyboardEvent &&
-          ["Enter", " ", "?"].includes(event.key);
-        if (document.activeElement === instructions && !explicitRead)
-          readInstructions();
-      }
-      if (activated()) void ensureAudio();
+    const unlockAudio = () => {
+      void ensureAudio();
     };
     window.addEventListener("keydown", unlockAudio, true);
     window.addEventListener("pointerdown", unlockAudio, true);
@@ -778,8 +792,8 @@ export default function App() {
       >
         <h1 id="instructions-title">Quick instructions</h1>
         <p class="instruction-intro" id="instruction-access">
-          Press Enter here to hear these instructions. Browser voice is{" "}
-          {settings().voice ? "on" : "off"}.
+          Speech and sound cues are always on. Press Enter to reread these
+          instructions.
         </p>
         <ul id="instruction-list" class="instruction-list">
           <li>
@@ -822,6 +836,9 @@ export default function App() {
             <kbd>Space</kbd>: Describe the node and connections.
           </li>
           <li>
+            <kbd>I</kbd>: Preview this node’s audio icon.
+          </li>
+          <li>
             <kbd>O</kbd>: Hear connected nodes in clock order.
           </li>
           <li>
@@ -836,9 +853,6 @@ export default function App() {
           </li>
           <li>
             <kbd>Ctrl or Command+Z</kbd>: Undo; Shift to redo.
-          </li>
-          <li>
-            <kbd>F8</kbd>: Toggle audio (on by default).
           </li>
           <li>
             <kbd>1–3</kbd>: Choose a sound design.
@@ -951,6 +965,37 @@ export default function App() {
               </button>
             </div>
           </div>
+          <div class="node-icon-controls">
+            <label for="node-audio-icon">Audio icon</label>
+            <select
+              id="node-audio-icon"
+              disabled={!selected()}
+              value={selected()?.audioIcon ?? ""}
+              aria-describedby="audio-icon-description"
+              onChange={(event) =>
+                changeAudioIcon(
+                  (event.currentTarget.value || undefined) as
+                    AudioIconId | undefined,
+                )
+              }
+            >
+              <option value="">No additional icon</option>
+              <For each={audioIcons}>
+                {(icon) => <option value={icon.id}>{icon.name}</option>}
+              </For>
+            </select>
+            <button
+              disabled={!selectedIcon()}
+              onClick={() => void previewAudioIcon()}
+              aria-keyshortcuts="i"
+            >
+              Preview icon
+            </button>
+            <p id="audio-icon-description" class="control-note">
+              {selectedIcon()?.description ??
+                "Choose an optional sound for this node. The example graph includes demo icons."}
+            </p>
+          </div>
           <Show when={sourceId()}>
             <div class="connection-mode">
               <p role="status">
@@ -1039,25 +1084,15 @@ export default function App() {
           </select>
         </label>
         <p class="control-note">
-          {design().guide} Directed connections only; undirected counts are read
-          aloud.
+          {design().guide} Undirected edges count once in both incoming and
+          outgoing.
         </p>
-        <div class="setting-row">
-          <label for="cues">Non-speech cues</label>
-          <input
-            id="cues"
-            type="checkbox"
-            role="switch"
-            checked={settings().cues}
-            onChange={(e) => updateSettings({ cues: e.currentTarget.checked })}
-          />
-        </div>
         <label class="range-setting" for="volume">
           Volume <span aria-hidden="true">{settings().volume}%</span>
           <input
             id="volume"
             type="range"
-            min="0"
+            min="1"
             max="100"
             value={settings().volume}
             onInput={(e) => updateSettings({ volume: +e.currentTarget.value })}
@@ -1075,37 +1110,20 @@ export default function App() {
             onInput={(e) => updateSettings({ delay: +e.currentTarget.value })}
           />
         </label>
-        <div class="setting-row">
-          <label for="voice">Browser voice</label>
-          <input
-            id="voice"
-            type="checkbox"
-            role="switch"
-            disabled={!speechSupported}
-            checked={settings().voice}
-            onChange={(e) => updateSettings({ voice: e.currentTarget.checked })}
-          />
-        </div>
         <p class="control-note">
-          {speechSupported
-            ? "Reads instructions, controls, nodes and results aloud."
-            : "Browser speech is unavailable."}
+          {speechSupported ? voiceStatus() : "Browser speech is unavailable."}
         </p>
         <div class="audio-actions">
           <button
-            onClick={() => void toggleAudio()}
-            aria-keyshortcuts="F8"
-            aria-pressed={activated()}
-          >
-            {activated() ? "Disable audio" : "Enable audio"}
-          </button>
-          <button
+            disabled={!speechSupported}
             onClick={() => {
-              stopAudio();
-              announce("Audio stopped.");
+              setError("");
+              speakText(
+                "Speech is working. I will read controls and graph nodes aloud.",
+              );
             }}
           >
-            Stop audio now
+            Test voice
           </button>
         </div>
       </section>

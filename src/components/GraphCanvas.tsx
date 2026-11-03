@@ -13,6 +13,8 @@ import {
   type GraphEdge,
 } from "../model";
 
+import { audioIcon } from "../audio/icons";
+
 export interface GraphCanvasHandle {
   focus: () => void;
 }
@@ -159,12 +161,21 @@ export function GraphCanvas(props: {
         tabindex={props.selectedId === node().id ? 0 : -1}
         aria-label={node().label}
         aria-pressed={props.selectedId === node().id}
-        aria-description={`${count()} connections. ${degrees().incoming} incoming, ${degrees().outgoing} outgoing, ${degrees().undirected} undirected.`}
+        aria-description={`${count()} connections. ${degrees().incoming} incoming, ${degrees().outgoing} outgoing, ${degrees().undirected} undirected.${node().audioIcon ? ` Audio icon: ${audioIcon(node().audioIcon)?.name}.` : ""}`}
         onClick={() => props.onSelect(node().id)}
         onFocus={() => {
           if (props.selectedId !== node().id) props.onSelect(node().id, false);
         }}
       >
+        <Show when={node().audioIcon}>
+          <span
+            class="node-icon-marker"
+            aria-hidden="true"
+            title={audioIcon(node().audioIcon)?.name}
+          >
+            ♪
+          </span>
+        </Show>
         <span class="node-label">{node().label}</span>
         <span class="node-count" aria-hidden="true">
           {degrees().incoming} in · {degrees().outgoing} out ·{" "}

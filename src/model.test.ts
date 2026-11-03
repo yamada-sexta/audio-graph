@@ -68,7 +68,7 @@ describe("arbitrary graph topology", () => {
     expect(state.graph.edges).toHaveLength(5);
     expect(neighbors(state.graph, "a").map((n) => n.id)).toEqual(["a", "b"]);
   });
-  it("counts incoming, outgoing and undirected edges separately, including loops and parallel edges", () => {
+  it("includes each undirected edge once in both degrees, including loops and parallel edges", () => {
     const state = threeNodes();
     state.graph.edges = [
       edge("ab", "a", "b"),
@@ -79,13 +79,13 @@ describe("arbitrary graph topology", () => {
       edge("aa2", "a", "a", false),
     ];
     expect(connectionDegrees(state.graph, "a")).toEqual({
-      incoming: 2,
-      outgoing: 3,
+      incoming: 4,
+      outgoing: 5,
       undirected: 2,
     });
     expect(connectionDegrees(state.graph, "c")).toEqual({
-      incoming: 0,
-      outgoing: 0,
+      incoming: 1,
+      outgoing: 1,
       undirected: 1,
     });
   });

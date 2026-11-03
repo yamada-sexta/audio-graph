@@ -137,9 +137,7 @@ test("audio plays on the first keypress by default and changes every design", as
     };
   });
   await page.reload();
-  await expect(
-    page.getByRole("button", { name: "Disable audio", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("switch")).toHaveCount(0);
   await page.keyboard.press("ArrowLeft");
   await expect
     .poll(() =>
@@ -150,9 +148,7 @@ test("audio plays on the first keypress by default and changes every design", as
     .toBeGreaterThan(0);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("F6");
-  await expect(
-    page.getByRole("button", { name: "Disable audio", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("switch")).toHaveCount(0);
   const design = page.getByRole("combobox", { name: "Sound design" });
   for (const value of ["pitch", "rhythm", "separator"]) {
     await design.selectOption(value);
@@ -163,11 +159,6 @@ test("audio plays on the first keypress by default and changes every design", as
       page.getByRole("status", { name: "Editor status" }),
     ).toContainText("Neighborhood gathering");
   }
-  await page.getByRole("switch", { name: "Non-speech cues" }).uncheck();
-  await page.getByRole("button", { name: "Stop audio now" }).click();
-  await expect(
-    page.getByRole("status", { name: "Editor status" }),
-  ).toContainText("Audio stopped.");
   expect(errors).toEqual([]);
 });
 
@@ -175,9 +166,7 @@ test("browser TTS reads instructions, controls, nodes, dialogs and results", asy
   page,
 }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("switch", { name: "Browser voice" }),
-  ).toBeChecked();
+  await expect(page.getByRole("switch")).toHaveCount(0);
   await page.keyboard.press("Enter");
   await expect
     .poll(async () => (await spokenTexts(page)).at(-1))
@@ -186,7 +175,7 @@ test("browser TTS reads instructions, controls, nodes, dialogs and results", asy
     (await spokenTexts(page)).filter((text) =>
       text.includes("Quick instructions"),
     ),
-  ).toHaveLength(1);
+  ).toHaveLength(2);
   await page.keyboard.press("Tab");
   await expect
     .poll(async () => (await spokenTexts(page)).at(-1))
@@ -208,12 +197,15 @@ test("browser TTS reads instructions, controls, nodes, dialogs and results", asy
   await expect
     .poll(async () => (await spokenTexts(page)).at(-1))
     .toContain("Quick instructions");
-  await page.getByRole("switch", { name: "Browser voice" }).uncheck();
-  const before = (await spokenTexts(page)).length;
-  await page.keyboard.press("F6");
+  await page.getByRole("button", { name: "Test voice", exact: true }).click();
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toContain("Speech is working");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("PageUp");
-  await page.waitForTimeout(1000);
-  expect((await spokenTexts(page)).length).toBe(before);
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toContain("incoming");
 });
 
 test("native inputs retain arrow keys and connection buttons work on the graph", async ({

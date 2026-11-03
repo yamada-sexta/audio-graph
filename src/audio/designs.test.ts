@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { connectionDegrees, type Graph } from "../model";
 import {
   cueFor,
   defaultSettings,
@@ -58,21 +59,40 @@ describe("incoming and outgoing sound designs", () => {
     expect(many.filter((t) => t.frequency === 220)).toHaveLength(8);
     expect(many.filter((t) => t.frequency === 660)).toHaveLength(11);
   });
-  it("uses identical count sounds around a distinct two-tone separator", () => {
+  it("plays exactly one unpitched separator between the count groups", () => {
     const tones = cueFor("separator", { ...event, incoming: 3, outgoing: 2 });
-    expect(tones.map((t) => t.frequency)).toEqual([
-      440, 440, 440, 880, 1174.66, 440, 440,
-    ]);
+    expect(tones.map((t) => t.frequency)).toEqual([440, 440, 440, 0, 440, 440]);
+    expect(tones.filter((tone) => tone.noise)).toHaveLength(1);
+    expect(tones[3].noise).toBe(true);
+    expect(
+      tones
+        .filter((tone) => !tone.noise)
+        .every((tone) => tone.wave === "sine" && tone.frequency === 440),
+    ).toBe(true);
     expect(tones[3].start).toBeGreaterThan(tones[2].start + tones[2].duration);
-    expect(tones[5].start).toBeGreaterThan(tones[4].start + tones[4].duration);
+    expect(tones[4].start).toBeGreaterThan(tones[3].start + tones[3].duration);
     expect(
       cueFor("separator", { ...event, incoming: 0, outgoing: 0 }).map(
         (t) => t.frequency,
       ),
-    ).toEqual([880, 1174.66]);
+    ).toEqual([0]);
     expect(
       cueFor("separator", { ...event, incoming: 8, outgoing: 11 }),
-    ).toHaveLength(21);
+    ).toHaveLength(20);
+  });
+  it("includes undirected edges in both sound counts", () => {
+    const graph: Graph = {
+      nodes: [],
+      edges: [
+        { id: "ab", source: "a", target: "b", directed: false, label: "" },
+        { id: "ca", source: "c", target: "a", directed: true, label: "" },
+      ],
+    };
+    const degrees = connectionDegrees(graph, "a");
+    const sounds = cueFor("rhythm", { kind: "navigate", ...degrees });
+    expect(sounds.map((tone) => tone.frequency)).toEqual([220, 220, 660]);
+    const separated = cueFor("separator", { kind: "navigate", ...degrees });
+    expect(separated.map((tone) => tone.frequency)).toEqual([440, 440, 0, 440]);
   });
   it("retains distinct confirmation and boundary cues", () => {
     for (const kind of [
@@ -90,13 +110,15 @@ describe("incoming and outgoing sound designs", () => {
       cueFor("pitch", { ...event, kind: "boundary" }),
     );
   });
-  it("defaults speech on and migrates retired designs without losing other settings", () => {
+  it("discards saved mute options and migrates retired designs without losing other settings", () => {
     expect(readSettings(null)).toEqual(defaultSettings);
-    expect(defaultSettings.voice).toBe(true);
     expect(
       readSettings({ variant: "timbre", volume: 40, delay: 200 }),
     ).toMatchObject({ variant: "pitch", volume: 40, delay: 200 });
-    expect(readSettings({ voice: false }).voice).toBe(false);
+    expect(readSettings({ voice: false, cues: false })).toEqual(
+      defaultSettings,
+    );
+    expect(readSettings({ volume: 0 }).volume).toBe(70);
     expect(readSettings({ volume: 500, delay: -1 })).toMatchObject({
       volume: 100,
       delay: 0,

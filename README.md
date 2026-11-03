@@ -35,7 +35,6 @@ Editing commands apply while a node or the empty canvas is focused. Arrow keys a
 | 1–3                                 | Change audio design while retaining graph focus.                                                           |
 | Tab / Shift Tab                     | Move through editor controls. Only the selected graph node is in the Tab order.                            |
 | F6                                  | Return focus to the selected graph node from other controls.                                               |
-| F8                                  | Enable / disable audio.                                                                                    |
 | Escape                              | Close dialogs or cancel connection mode; otherwise stop audio and return to the graph.                     |
 | ?                                   | Focus the opening instructions outside text fields.                                                        |
 
@@ -58,26 +57,28 @@ Sighted readers notice overlaps, crossing lines and isolated groups at a glance.
 
 ## Audio designs
 
-Audio is enabled by default. The first keypress or pointer interaction starts playback, as required by browser audio restrictions. **F8** or the audio button toggles it. Choose a sound design in Audio settings or press **1–3** in the graph.
+Speech and sound cues are always enabled. Instructions are read on page load when the browser permits it; the first keypress or pointer interaction starts Web Audio. There are no mute switches or audio-off shortcuts, and old saved mute settings are ignored. Choose a sound design in Audio settings or press **1–3** in the graph.
 
-| Design                     | Mapping                                                                                                                                                                       |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Two tones                  | Low incoming tone, then high outgoing tone. Each directed edge raises its tone one semitone, capped at 12. Lowest pitch means zero. Horizontal node position sets stereo pan. |
-| Counted sounds             | Exactly one low sound per incoming edge, a pause, then exactly one high sound per outgoing edge. Zero edges produces no count sounds.                                         |
-| Counted sounds + separator | Identical sounds for both counts: incoming sounds, a distinct two-tone separator, then outgoing sounds. Zero edges produces no count sounds; the separator remains.           |
+| Design                     | Mapping                                                                                                                                                                                |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two tones                  | Low incoming tone, then high outgoing tone. Each edge in that direction raises its tone one semitone, capped at 12. Lowest pitch means zero. Horizontal node position sets stereo pan. |
+| Counted sounds             | Exactly one low sound per incoming edge, a pause, then exactly one high sound per outgoing edge. Zero edges produces no count sounds.                                                  |
+| Counted sounds + separator | Identical sounds for both counts: incoming sounds, one unpitched noise marker, then outgoing sounds. Zero edges produces no count sounds; the single noise marker remains.             |
 
-Undirected edges are counted separately and read aloud. A directed self-loop contributes once to each directed count. Browser voice reads exact counts in all designs.
+Each undirected edge contributes once to both incoming and outgoing counts. Self-loops also contribute once to each count. The undirected edge total is additionally read aloud. Browser voice reads exact counts in all designs.
 All designs share boundary and edit-confirmation sounds. Web Audio synthesizes the cues; there are no downloaded audio assets. These mappings are research candidates, not validated accessibility findings. See [docs/FEATURES.md](docs/FEATURES.md) for the feature inventory, missing features, and comparison with related work.
 
-- **Non-speech cues** toggles synthesized feedback independently of text information.
 - **Volume** starts at 70%. **Cue delay** starts at 150 ms and ranges from 0–1,000 ms.
-- **Browser voice** is on by default and reads instructions, focused controls, node counts, dialogs and editing results. Press Enter on the opening instructions or ? to read them again. It can be turned off if using a separate screen reader. It uses browser/OS speech and separate system volume; some platform voices may use remote services.
-- **Stop audio now** cancels queued cues, tones and app speech. Disable audio for lasting silence.
+- **Browser speech** always reads instructions, focused controls, node counts, dialogs and editing results. Press Enter on the opening instructions or ? to read them again. It uses browser/OS speech and separate system volume; some platform voices may use remote services.
 - Rapid navigation replaces stale playback. Changing settings and hiding the page stop playback. External screen-reader speech cannot be detected or synchronized; adjust delay as needed.
+
+### Firefox speech on Linux
+
+Firefox uses the system's Speech Dispatcher service. The app loads voices before speaking and shows the selected voice in Audio settings. **Test voice** enables speech and reads a short sentence directly from the button action. If no voice appears, run `spd-say -l en-us hi` to check the system voice. Start the user service with `systemctl --user start speech-dispatcher.socket speech-dispatcher.service`; restart Firefox if it cached an empty voice list. See [Mozilla's Speech Dispatcher setup](https://support.mozilla.org/en-US/kb/speechd-setup).
 
 ## Saving and files
 
-The graph, selection and audio preferences autosave to local storage under `soundbranch.graph.v2`. Audio starts enabled on each page load. Undo/redo retains 50 edits in memory and does not survive reloads.
+The graph, selection and audio preferences autosave to local storage under `soundbranch.graph.v2`. Speech and sound cues remain enabled. Undo/redo retains 50 edits in memory and does not survive reloads.
 
 **Export JSON** downloads a portable version 2 graph. **Import JSON** validates the file before replacing the graph; import is undoable and keeps audio preferences. Invalid files leave the graph unchanged. Limits are 200 nodes, 1,000 edges, 160 characters per label, coordinates between −20,000 and 20,000, and 500 KB per imported file.
 

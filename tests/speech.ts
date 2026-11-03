@@ -7,9 +7,26 @@ export async function mockSpeech(page: Page) {
     };
     speechWindow.spokenTexts = [];
     speechWindow.speechCancels = 0;
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      configurable: true,
+      value: class extends EventTarget {
+        voice = null;
+        lang = "";
+        rate = 1;
+        volume = 1;
+        onerror = null;
+        constructor(public text: string) {
+          super();
+        }
+      },
+    });
     Object.defineProperty(window, "speechSynthesis", {
       configurable: true,
       value: {
+        getVoices: () => [{ name: "Test voice", lang: "en-US", default: true }],
+        addEventListener() {},
+        removeEventListener() {},
+        paused: false,
         speak(utterance: SpeechSynthesisUtterance) {
           speechWindow.spokenTexts.push(utterance.text);
         },

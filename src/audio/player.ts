@@ -8,13 +8,51 @@ import {
 export class AudioPlayer {
   private context: AudioContext | undefined;
   private master: GainNode | undefined;
-  private active = new Set<OscillatorNode>();
+  private active = new Set<AudioScheduledSourceNode>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private speechTimer: ReturnType<typeof setTimeout> | undefined;
   private generation = 0;
   private utterance: SpeechSynthesisUtterance | undefined;
+  private voiceWait: (() => void) | undefined;
+  private watchingVoices = false;
+  private voiceChanged = () => {
+    const voice = this.pickVoice();
+    this.onVoiceStatus?.(
+      voice ? `Voice: ${voice.name}.` : "Waiting for a browser voice.",
+    );
+  };
 
-  constructor(private onError: (message: string) => void) {}
+  constructor(
+    private onError: (message: string) => void,
+    private onVoiceStatus?: (message: string) => void,
+  ) {}
+
+  prepareSpeech() {
+    if (typeof speechSynthesis === "undefined") {
+      this.onVoiceStatus?.("Browser speech is unavailable.");
+      return;
+    }
+    if (!this.watchingVoices) {
+      speechSynthesis.addEventListener?.("voiceschanged", this.voiceChanged);
+      this.watchingVoices = true;
+    }
+    this.voiceChanged();
+  }
+
+  private pickVoice(): SpeechSynthesisVoice | undefined {
+    const voices = speechSynthesis.getVoices?.() ?? [];
+    const language =
+      typeof document === "undefined"
+        ? "en"
+        : document.documentElement.lang || "en";
+    return (
+      voices.find((voice) =>
+        voice.lang.toLowerCase().startsWith(language.toLowerCase()),
+      ) ??
+      voices.find((voice) => voice.default) ??
+      voices[0]
+    );
+  }
 
   async enable(volume: number) {
     if (typeof AudioContext === "undefined")
@@ -28,7 +66,9 @@ export class AudioPlayer {
     }
     await this.context.resume();
     if (this.context.state !== "running")
-      throw new Error("Audio could not start. Try Enable audio again.");
+      throw new Error(
+        "Audio could not start. Press a key or click the graph to retry.",
+      );
     this.setVolume(volume);
   }
 
@@ -44,6 +84,8 @@ export class AudioPlayer {
 
   stop() {
     this.generation++;
+    this.voiceWait?.();
+    this.voiceWait = undefined;
     clearTimeout(this.timer);
     clearTimeout(this.speechTimer);
     this.timer = undefined;
@@ -74,16 +116,61 @@ export class AudioPlayer {
       typeof SpeechSynthesisUtterance === "undefined"
     )
       return;
+    this.prepareSpeech();
+    const voice = this.pickVoice();
+    if (voice) {
+      this.startSpeech(text, generation, voice);
+      return;
+    }
+    const ready = () => {
+      const voice = this.pickVoice();
+      if (!voice || generation !== this.generation) return;
+      cleanup();
+      this.startSpeech(text, generation, voice);
+    };
+    const timeout = setTimeout(() => {
+      cleanup();
+      if (generation !== this.generation) return;
+      this.onVoiceStatus?.("No browser speech voice is available.");
+      this.onError(
+        "Firefox has no speech voice ready. Restart Firefox after starting Speech Dispatcher, then use Test voice.",
+      );
+    }, 2500);
+    const cleanup = () => {
+      clearTimeout(timeout);
+      speechSynthesis.removeEventListener?.("voiceschanged", ready);
+      if (this.voiceWait === cleanup) this.voiceWait = undefined;
+    };
+    this.voiceWait = cleanup;
+    speechSynthesis.addEventListener?.("voiceschanged", ready);
+    ready();
+  }
+
+  private startSpeech(
+    text: string,
+    generation: number,
+    voice: SpeechSynthesisVoice,
+  ) {
+    if (generation !== this.generation) return;
     this.utterance = new SpeechSynthesisUtterance(text);
+    this.utterance.voice = voice;
+    this.utterance.lang = voice.lang;
     this.utterance.rate = 1;
+    this.utterance.volume = 1;
     this.utterance.onerror = (event) => {
       if (
-        generation === this.generation &&
-        event.error !== "interrupted" &&
-        event.error !== "canceled"
+        generation !== this.generation ||
+        event.error === "interrupted" ||
+        event.error === "canceled"
       )
-        this.onError("Browser speech is unavailable.");
+        return;
+      this.onError(
+        event.error === "not-allowed"
+          ? "Speech was blocked. Press Test voice to start it."
+          : `Browser speech failed${event.error ? ` (${event.error})` : ""}. Use Test voice to try again.`,
+      );
     };
+    if (speechSynthesis.paused) speechSynthesis.resume();
     speechSynthesis.speak(this.utterance);
   }
 
@@ -99,7 +186,7 @@ export class AudioPlayer {
   ) {
     this.stop();
     const generation = this.generation;
-    const tones = settings.cues ? cue : [];
+    const tones = cue;
     const wait = tones.length && !preview ? settings.delay : 0;
     this.timer = setTimeout(() => {
       if (generation !== this.generation) return;
@@ -110,11 +197,11 @@ export class AudioPlayer {
           duration = Math.max(...tones.map((t) => t.start + t.duration)) * 1000;
         } catch {
           this.onError(
-            "Sound could not play. Try disabling and enabling audio.",
+            "Sound could not play. Press a key or click the graph to retry.",
           );
         }
       }
-      if (settings.voice && speech && !preview) {
+      if (speech && !preview) {
         this.speechTimer = setTimeout(
           () => {
             this.speakNow(speech, generation);
@@ -128,20 +215,39 @@ export class AudioPlayer {
   private render(tones: Tone[]) {
     const context = this.context!;
     for (const tone of tones) {
-      const oscillator = context.createOscillator();
       const envelope = context.createGain();
       const start = context.currentTime + tone.start + 0.005;
-      oscillator.type = tone.wave;
-      oscillator.frequency.setValueAtTime(tone.frequency, start);
-      if (tone.endFrequency)
-        oscillator.frequency.exponentialRampToValueAtTime(
-          tone.endFrequency,
-          start + tone.duration,
+      let source: AudioScheduledSourceNode;
+      if (tone.noise) {
+        const buffer = context.createBuffer(
+          1,
+          Math.ceil(context.sampleRate * tone.duration),
+          context.sampleRate,
         );
+        const samples = buffer.getChannelData(0);
+        for (let i = 0; i < samples.length; i++)
+          samples[i] = Math.random() * 2 - 1;
+        const noise = context.createBufferSource();
+        noise.buffer = buffer;
+        source = noise;
+      } else {
+        const oscillator = context.createOscillator();
+        oscillator.type = tone.wave;
+        oscillator.frequency.setValueAtTime(tone.frequency, start);
+        if (tone.endFrequency)
+          oscillator.frequency.exponentialRampToValueAtTime(
+            tone.endFrequency,
+            start + tone.duration,
+          );
+        source = oscillator;
+      }
       envelope.gain.setValueAtTime(0, start);
-      envelope.gain.linearRampToValueAtTime(tone.gain, start + 0.008);
+      envelope.gain.linearRampToValueAtTime(
+        tone.gain,
+        start + (tone.attack ?? 0.008),
+      );
       envelope.gain.exponentialRampToValueAtTime(0.001, start + tone.duration);
-      oscillator.connect(envelope);
+      source.connect(envelope);
       // StereoPannerNode is missing from some older browsers; play centred there.
       const panner =
         tone.pan && context.createStereoPanner
@@ -152,20 +258,22 @@ export class AudioPlayer {
         envelope.connect(panner);
         panner.connect(this.master!);
       } else envelope.connect(this.master!);
-      this.active.add(oscillator);
-      oscillator.onended = () => {
-        this.active.delete(oscillator);
-        oscillator.disconnect();
+      this.active.add(source);
+      source.onended = () => {
+        this.active.delete(source);
+        source.disconnect();
         envelope.disconnect();
         panner?.disconnect();
       };
-      oscillator.start(start);
-      oscillator.stop(start + tone.duration + 0.01);
+      source.start(start);
+      source.stop(start + tone.duration + 0.01);
     }
   }
 
   dispose() {
     this.stop();
+    if (this.watchingVoices && typeof speechSynthesis !== "undefined")
+      speechSynthesis.removeEventListener?.("voiceschanged", this.voiceChanged);
     void this.context?.close();
   }
 }

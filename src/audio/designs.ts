@@ -16,7 +16,7 @@ export const designs: { id: VariantId; name: string; guide: string }[] = [
     id: "separator",
     name: "Counted sounds + separator",
     guide:
-      "One sound per incoming edge, a two-tone separator, then one sound per outgoing edge. Both counts use the same sound. Zero edges means silence in that group.",
+      "One beep per incoming edge, one unpitched noise marker, then one beep per outgoing edge. Both counts use the same sound. Zero edges means silence in that group.",
   },
 ];
 export interface CueEvent {
@@ -40,6 +40,10 @@ export interface Tone {
   wave: OscillatorType;
   gain: number;
   endFrequency?: number;
+  /** Time to reach peak loudness; defaults to a short percussive attack. */
+  attack?: number;
+  /** Unpitched noise texture for separators; frequency and wave are ignored. */
+  noise?: boolean;
   /** Stereo position, -1 (left) to 1 (right). Omitted cues play centred. */
   pan?: number;
 }
@@ -47,15 +51,11 @@ export interface AudioSettings {
   variant: VariantId;
   volume: number;
   delay: number;
-  cues: boolean;
-  voice: boolean;
 }
 export const defaultSettings: AudioSettings = {
   variant: "pitch",
   volume: 70,
   delay: 150,
-  cues: true,
-  voice: true,
 };
 export function readSettings(value: unknown): AudioSettings {
   const s = (
@@ -64,15 +64,13 @@ export function readSettings(value: unknown): AudioSettings {
   return {
     variant: designs.some((d) => d.id === s.variant) ? s.variant! : "pitch",
     volume:
-      typeof s.volume === "number" && Number.isFinite(s.volume)
-        ? Math.max(0, Math.min(100, s.volume))
+      typeof s.volume === "number" && Number.isFinite(s.volume) && s.volume > 0
+        ? Math.max(1, Math.min(100, s.volume))
         : 70,
     delay:
       typeof s.delay === "number" && Number.isFinite(s.delay)
         ? Math.max(0, Math.min(1000, s.delay))
         : 150,
-    cues: typeof s.cues === "boolean" ? s.cues : true,
-    voice: typeof s.voice === "boolean" ? s.voice : true,
   };
 }
 const tone = (
@@ -159,10 +157,9 @@ export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
         ? incoming.at(-1)!.start + incoming.at(-1)!.duration
         : 0) + 0.12;
     const separator = [
-      tone(880, markerStart, 0.07),
-      tone(1174.66, markerStart + 0.1, 0.07),
+      { ...tone(0, markerStart, 0.1, "sine", 0.4), noise: true },
     ];
-    const outgoingStart = markerStart + 0.29;
+    const outgoingStart = markerStart + 0.22;
     return incoming.concat(
       separator,
       pulseGroup(event.outgoing, 440).map((t) => ({

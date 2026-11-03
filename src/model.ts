@@ -1,3 +1,5 @@
+import { audioIcon, isAudioIconId, type AudioIconId } from "./audio/icons";
+
 /** Graph topology is independent of layout, navigation, and audio settings. */
 export interface GraphNode {
   id: string;
@@ -5,6 +7,7 @@ export interface GraphNode {
   x: number;
   y: number;
   voice: number;
+  audioIcon?: AudioIconId;
 }
 export interface GraphEdge {
   id: string;
@@ -40,8 +43,11 @@ export function connectionDegrees(graph: Graph, id: string) {
     outgoing = 0,
     undirected = 0;
   for (const edge of incidentEdges(graph, id)) {
-    if (!edge.directed) undirected++;
-    else {
+    if (!edge.directed) {
+      incoming++;
+      outgoing++;
+      undirected++;
+    } else {
       if (edge.target === id) incoming++;
       if (edge.source === id) outgoing++;
     }
@@ -60,7 +66,8 @@ export function describeNode(graph: Graph, id: string): string {
   const node = findNode(graph, id);
   const connections = incidentEdges(graph, id);
   const degrees = connectionDegrees(graph, id);
-  return `${node.label}. Node ${graph.nodes.findIndex((n) => n.id === id) + 1} of ${graph.nodes.length}. ${connections.length} ${connections.length === 1 ? "connection" : "connections"}. ${degrees.incoming} incoming, ${degrees.outgoing} outgoing, ${degrees.undirected} undirected.`;
+  const icon = audioIcon(node.audioIcon);
+  return `${node.label}. Node ${graph.nodes.findIndex((n) => n.id === id) + 1} of ${graph.nodes.length}. ${connections.length} ${connections.length === 1 ? "connection" : "connections"}. ${degrees.incoming} incoming, ${degrees.outgoing} outgoing, ${degrees.undirected} undirected.${icon ? ` Audio icon: ${icon.name}.` : ""}`;
 }
 export function describeEdge(
   graph: Graph,
@@ -128,11 +135,39 @@ export function exampleGraph(): EditorState {
         voice: 0,
       },
       { id: "stories", label: "Share stories", x: 100, y: 100, voice: 1 },
-      { id: "music", label: "Music circle", x: 380, y: 100, voice: 2 },
-      { id: "mural", label: "Community mural", x: 660, y: 100, voice: 3 },
-      { id: "table", label: "Community table", x: 100, y: 260, voice: 0 },
+      {
+        id: "music",
+        label: "Music circle",
+        x: 380,
+        y: 100,
+        voice: 2,
+        audioIcon: "pluck",
+      },
+      {
+        id: "mural",
+        label: "Community mural",
+        x: 660,
+        y: 100,
+        voice: 3,
+        audioIcon: "chime",
+      },
+      {
+        id: "table",
+        label: "Community table",
+        x: 100,
+        y: 260,
+        voice: 0,
+        audioIcon: "wood",
+      },
       { id: "access", label: "Accessible spaces", x: 660, y: 260, voice: 1 },
-      { id: "quiet", label: "Quiet corner", x: 100, y: 420, voice: 2 },
+      {
+        id: "quiet",
+        label: "Quiet corner",
+        x: 100,
+        y: 420,
+        voice: 2,
+        audioIcon: "bell",
+      },
       {
         id: "welcome",
         label: "Welcome new neighbors",
@@ -231,6 +266,7 @@ export function blankGraph(): EditorState {
 export type Edit =
   | { type: "add-node"; node: GraphNode }
   | { type: "rename-node"; id: string; label: string }
+  | { type: "set-audio-icon"; id: string; audioIcon?: AudioIconId }
   | { type: "delete-node"; id: string }
   | { type: "move-node"; id: string; x: number; y: number }
   | { type: "add-edge"; edge: GraphEdge }
@@ -242,6 +278,10 @@ function validLabel(label: string, optional = false) {
   if ((!optional && !value) || value.length > MAX_LABEL)
     throw new Error(`Use ${optional ? "up to" : "1–"}${MAX_LABEL} characters.`);
   return value;
+}
+function validAudioIcon(value: unknown) {
+  if (value !== undefined && !isAudioIconId(value))
+    throw new Error("Choose a known audio icon preset.");
 }
 function validCoordinates(x: number, y: number) {
   if (![x, y].every((n) => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE))
@@ -259,6 +299,7 @@ export function editGraph(current: EditorState, edit: Edit): EditorState {
       if (graph.nodes.some((n) => n.id === edit.node.id))
         throw new Error("Node IDs must be unique.");
       validCoordinates(edit.node.x, edit.node.y);
+      validAudioIcon(edit.node.audioIcon);
       graph.nodes.push({ ...edit.node, label: validLabel(edit.node.label) });
       state.selectedId = edit.node.id;
       break;
@@ -266,6 +307,13 @@ export function editGraph(current: EditorState, edit: Edit): EditorState {
     case "rename-node":
       findNode(graph, edit.id).label = validLabel(edit.label);
       break;
+    case "set-audio-icon": {
+      validAudioIcon(edit.audioIcon);
+      const node = findNode(graph, edit.id);
+      if (edit.audioIcon === undefined) delete node.audioIcon;
+      else node.audioIcon = edit.audioIcon;
+      break;
+    }
     case "delete-node": {
       const index = graph.nodes.findIndex((n) => n.id === edit.id);
       if (index < 0) throw new Error("That node is no longer in the graph.");
@@ -426,6 +474,7 @@ export function importGraph(text: string): EditorState {
       if (!n || typeof n.label !== "string")
         throw new Error("Every node needs a label.");
       validCoordinates(n.x, n.y);
+      validAudioIcon(n.audioIcon);
       if (
         n.voice !== undefined &&
         (!Number.isInteger(n.voice) || n.voice < 0 || n.voice > 3)
@@ -437,6 +486,7 @@ export function importGraph(text: string): EditorState {
         x: n.x,
         y: n.y,
         voice: n.voice ?? i % 4,
+        ...(n.audioIcon === undefined ? {} : { audioIcon: n.audioIcon }),
       };
     }),
     edges: [],
