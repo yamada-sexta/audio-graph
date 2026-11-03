@@ -34,7 +34,7 @@ test("starts with instructions and navigates the graph with all four arrows outs
   await page.goto("/");
   const instructions = page.getByRole("region", { name: "Quick instructions" });
   await expect(instructions).toBeFocused();
-  await expect(instructions.getByRole("listitem")).toHaveCount(24);
+  await expect(instructions.getByRole("listitem")).toHaveCount(25);
   await expect(page.getByRole("status", { name: "Editor status" })).toBeEmpty();
   await expect(page.getByRole("button", { name: "Keyboard help" })).toHaveCount(
     0,

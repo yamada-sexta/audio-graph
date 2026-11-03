@@ -324,6 +324,8 @@ export default function App() {
   }
   function removeRecording() {
     if (!selected() || recordingBusy()) return;
+    if (!selected()!.recording)
+      return announce("This node has no audio recording.");
     apply(
       { type: "set-recording", id: selected()!.id },
       "Recording removed. Undo is available.",
@@ -671,6 +673,10 @@ export default function App() {
         event.preventDefault();
         if (!event.repeat) previewRecording();
         break;
+      case "d":
+        event.preventDefault();
+        if (!event.repeat) removeRecording();
+        break;
       case "o":
         event.preventDefault();
         lookAround();
@@ -706,22 +712,21 @@ export default function App() {
       !(event.target as HTMLElement).closest(
         "input,textarea,select,[contenteditable]",
       ) &&
-      ["r", "p", "v"].includes(event.key.toLowerCase())
+      ["r", "p", "d", "v"].includes(event.key.toLowerCase())
     ) {
       event.preventDefault();
       if (!event.repeat) {
-        if (event.key.toLowerCase() === "v") {
+        const key = event.key.toLowerCase();
+        if (key === "v") {
           if (speechSupported) {
             updateSettings({ browserSpeech: !settings().browserSpeech });
             announce(
               `Browser voice ${settings().browserSpeech ? "enabled" : "disabled"}.`,
             );
           }
-        } else {
-          event.key.toLowerCase() === "r"
-            ? beginRecording("r")
-            : previewRecording();
-        }
+        } else if (key === "r") beginRecording("r");
+        else if (key === "p") previewRecording();
+        else removeRecording();
       }
       return;
     }
@@ -972,6 +977,9 @@ export default function App() {
             <kbd>P</kbd>: Play this node’s recording.
           </li>
           <li>
+            <kbd>D</kbd>: Remove this node’s recording.
+          </li>
+          <li>
             <kbd>O</kbd>: Hear connected nodes in clock order.
           </li>
           <li>
@@ -1152,6 +1160,7 @@ export default function App() {
             <button
               disabled={!selected()?.recording || recordingBusy()}
               onClick={removeRecording}
+              aria-keyshortcuts="d"
             >
               Remove recording
             </button>
@@ -1169,7 +1178,7 @@ export default function App() {
                     ? "Saving your audio clip…"
                     : selected()?.recording
                       ? `Audio clip attached (${(selected()!.recording!.durationMs / 1000).toFixed(1)} seconds). Plays when selecting this node.`
-                      : "Record a clip up to 30 seconds for the selected node. Hold the button or R to record; release to save. P plays the clip."}
+                      : "Record a clip up to 30 seconds for the selected node. Hold the button or R to record; release to save. P plays the clip; D removes it."}
             </p>
           </div>
           <Show when={sourceId()}>

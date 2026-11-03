@@ -82,6 +82,10 @@ test("records while holding R, saves to the starting node, persists and supports
   await expect(play).toBeDisabled();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(play).toBeEnabled();
+  await page.keyboard.press("d");
+  await expect(play).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(play).toBeEnabled();
   await page.keyboard.down("r");
   await expect(stop).toBeVisible();
   await page.waitForTimeout(300);
