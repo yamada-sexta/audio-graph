@@ -53,7 +53,7 @@ Sighted readers notice overlaps, crossing lines and isolated groups at a glance.
 
 - **Moving a node** (Alt + arrows) adds only what changed: `Moved up. Overlaps Music circle.`, `1 fewer crossing.`, `Clear of other nodes.` If nothing changed, it says `Moved up.` A rising pair of notes means the layout improved, a falling pair means it got worse, and a buzz means overlap.
 - **A** gives a one-line layout summary, such as `4 crossings. Most at Accessible spaces.` or `Layout clear.` Crossings are measured as straight lines between node centres, as drawn.
-- **O** lists connected nodes clockwise from 12 o'clock, such as `Music circle at 12, Community mural at 2.` With audio on, each node then sounds in turn from its side: higher if it is above, lower if below, and louder if it is closer.
+- **O** lists connected nodes clockwise from 12 o'clock, such as `Music circle at 12, from Community mural at 2.` Directed connections start with `to` or `from` (`to and from` for both ways). With audio on, each connection plays this node (hollow tone) and the connected node (plain tone), each from its own place on the graph as in Pitch position, followed by a pause. The order shows direction: this node then the other for outgoing, the other then this node for incoming, this–other–this for both ways, and a fast this–other–this–other for undirected.
 - **Split warnings.** If deleting a node would split a connected group, the delete dialog says so, for example `Share stories would be cut off.` Removing a connection that splits a group is announced afterwards with a falling three-note motif. Edits that do not split anything are reported as before.
 
 ## Audio designs

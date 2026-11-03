@@ -39,6 +39,7 @@ import {
 import {
   defaultSettings,
   designs,
+  positionSteps,
   readSettings,
   sweepTones,
   type AudioSettings,
@@ -135,8 +136,9 @@ export default function App() {
     player.play(
       {
         kind,
-        pitchStep: node ? Math.round(10 - node.y / 80) : 4,
-        panStep: node ? Math.round((node.x - 380) / 140) : 0,
+        ...(node
+          ? positionSteps(node.x, node.y)
+          : { pitchStep: 4, panStep: 0 }),
         connections: node ? incidentEdges(graph(), node.id).length : 0,
         voice: node?.voice ?? 0,
         direction,
@@ -297,7 +299,8 @@ export default function App() {
     const list = bearings(graph(), selected()!.id);
     const text = describeBearings(list);
     announce(text);
-    if (activated()) player.playTones(sweepTones(list), settings(), text);
+    if (activated())
+      player.playTones(sweepTones(selected()!, list), settings(), text);
   }
   function checkLayout() {
     const text = graph().nodes.length
@@ -1042,7 +1045,9 @@ export default function App() {
           <dt>O</dt>
           <dd>
             Look around: connected nodes by clock direction, 12 is up. With
-            audio, each sounds from its side.
+            audio, each connection plays this node and the other, each from its
+            place on the graph: this node first for outgoing, last for incoming,
+            a fast back-and-forth if undirected.
           </dd>
           <dt>A</dt>
           <dd>Check layout for overlapping nodes and crossing lines.</dd>

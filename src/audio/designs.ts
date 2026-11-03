@@ -98,13 +98,26 @@ const tone = (
   wave: OscillatorType = "sine",
   gain = 0.65,
 ): Tone => ({ frequency, start, duration, wave, gain });
+/** Canvas position to pitch and pan steps: higher nodes are higher steps. */
+export function positionSteps(x: number, y: number) {
+  return {
+    pitchStep: Math.round(10 - y / 80),
+    panStep: Math.round((x - 380) / 140),
+  };
+}
+const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+function stepFrequency(step: number) {
+  return (
+    261.63 * 2 ** (PENTATONIC[Math.max(0, Math.min(10, Math.round(step)))] / 12)
+  );
+}
+// Stop short of hard left/right, which is fatiguing on headphones.
+function stepPan(step: number) {
+  return Math.max(-4, Math.min(4, Math.round(step))) * 0.2;
+}
 export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
-  const steps = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
-  const frequency =
-    261.63 *
-    2 ** (steps[Math.max(0, Math.min(10, Math.round(event.pitchStep)))] / 12);
-  // Stop short of hard left/right, which is fatiguing on headphones.
-  const pan = Math.max(-4, Math.min(4, Math.round(event.panStep))) * 0.2;
+  const frequency = stepFrequency(event.pitchStep);
+  const pan = stepPan(event.panStep);
   // Position tones carry both axes: pitch for vertical, pan for horizontal.
   const at = (...args: Parameters<typeof tone>): Tone => ({
     ...tone(...args),
@@ -184,19 +197,45 @@ export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
   return [];
 }
 
-/** Egocentric sweep: each connected node sounds in clock order from its
- * direction. Up sounds higher, down lower; nearer nodes are louder. */
+/** Sweep, one connection at a time in clock order. Each plays the selected
+ * node (hollow tone) and the connected node (plain tone), each at its own
+ * canvas position, as in "Pitch position". Order shows direction:
+ * outgoing this→other, incoming other→this, both ways this→other→this,
+ * undirected a fast this→other→this→other. */
 export function sweepTones(
-  items: { angle: number; distance: number }[],
+  origin: { x: number; y: number },
+  items: { x: number; y: number; relation: "out" | "in" | "both" | "none" }[],
 ): Tone[] {
-  return items.slice(0, 8).map((item, i) => ({
-    ...tone(
-      392 * 2 ** ((Math.cos(item.angle) * 7) / 12),
-      i * 0.2,
-      0.12,
-      "sine",
-      0.6 - Math.min(0.3, item.distance / 2000),
-    ),
-    pan: Math.sin(item.angle) * 0.8,
-  }));
+  const GAP = 0.4;
+  const placed = (
+    node: { x: number; y: number },
+    wave: OscillatorType,
+    at: number,
+    duration: number,
+  ): Tone => {
+    const { pitchStep, panStep } = positionSteps(node.x, node.y);
+    return {
+      ...tone(stepFrequency(pitchStep), at, duration, wave, 0.55),
+      pan: stepPan(panStep),
+    };
+  };
+  const tones: Tone[] = [];
+  let start = 0;
+  for (const item of items.slice(0, 8)) {
+    const here = (at: number, d: number) => placed(origin, "triangle", at, d);
+    const there = (at: number, d: number) => placed(item, "sine", at, d);
+    const fast = item.relation === "none";
+    const order = {
+      out: [here, there],
+      in: [there, here],
+      both: [here, there, here],
+      none: [here, there, here, there],
+    }[item.relation];
+    const step = fast ? 0.09 : 0.17;
+    order.forEach((t, i) =>
+      tones.push(t(start + i * step, fast ? 0.07 : 0.12)),
+    );
+    start += order.length * step + GAP;
+  }
+  return tones;
 }

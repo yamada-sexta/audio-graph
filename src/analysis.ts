@@ -177,9 +177,14 @@ export function describeSplit(
   return `${who} ${future ? "would be" : rest.length ? "are" : "is"} cut off.`;
 }
 
+/** How a connected node relates to the origin. "none" means undirected. */
+export type Relation = "out" | "in" | "both" | "none";
 export interface Bearing {
   id: string;
+  relation: Relation;
   label: string;
+  x: number;
+  y: number;
   /** Clockwise from straight up, in radians. */
   angle: number;
   hour: number;
@@ -195,8 +200,25 @@ export function bearings(graph: Graph, id: string): Bearing[] {
         dy = n.y - origin.y;
       const angle = (Math.atan2(dx, -dy) + 2 * Math.PI) % (2 * Math.PI);
       const hour = Math.round(angle / (Math.PI / 6)) % 12 || 12;
+      const between = graph.edges.filter(
+        (e) =>
+          e.directed &&
+          ((e.source === id && e.target === n.id) ||
+            (e.source === n.id && e.target === id)),
+      );
+      const out = between.some((e) => e.source === id),
+        incoming = between.some((e) => e.target === id);
       return {
         id: n.id,
+        x: n.x,
+        y: n.y,
+        relation: (out && incoming
+          ? "both"
+          : out
+            ? "out"
+            : incoming
+              ? "in"
+              : "none") as Relation,
         label: n.label,
         angle,
         hour,
@@ -208,6 +230,9 @@ export function bearings(graph: Graph, id: string): Bearing[] {
 
 export function describeBearings(list: Bearing[]): string {
   if (!list.length) return "No connected nodes.";
-  const shown = list.slice(0, 8).map((b) => `${b.label} at ${b.hour}`);
+  const prefix = { out: "to ", in: "from ", both: "to and from ", none: "" };
+  const shown = list
+    .slice(0, 8)
+    .map((b) => `${prefix[b.relation]}${b.label} at ${b.hour}`);
   return `${shown.join(", ")}${list.length > 8 ? `, and ${list.length - 8} more` : ""}.`;
 }

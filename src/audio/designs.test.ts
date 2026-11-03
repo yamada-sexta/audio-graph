@@ -3,7 +3,9 @@ import {
   cueFor,
   defaultSettings,
   designs,
+  positionSteps,
   readSettings,
+  sweepTones,
   type CueEvent,
 } from "./designs";
 const event: CueEvent = {
@@ -90,5 +92,45 @@ describe("graph audio designs", () => {
   it("validates persisted preferences", () => {
     expect(readSettings(null)).toEqual(defaultSettings);
     expect(readSettings({ volume: 500, delay: -1 }).volume).toBe(100);
+  });
+});
+
+describe("look-around sweep", () => {
+  const here = { x: 380, y: 260 },
+    there = { x: 660, y: 100 };
+  const sweep = (relation: "out" | "in" | "both" | "none") =>
+    sweepTones(here, [{ ...there, relation }]);
+  // The selected node is the hollow triangle tone.
+  const order = (relation: "out" | "in" | "both" | "none") =>
+    sweep(relation).map((t) => (t.wave === "triangle" ? "here" : "there"));
+  it("plays the source before the target", () => {
+    expect(order("out")).toEqual(["here", "there"]);
+    expect(order("in")).toEqual(["there", "here"]);
+    expect(order("both")).toEqual(["here", "there", "here"]);
+  });
+  it("plays undirected connections as a fast four-note back-and-forth", () => {
+    expect(order("none")).toEqual(["here", "there", "here", "there"]);
+    const gap = (tones: ReturnType<typeof sweep>) =>
+      tones[1].start - tones[0].start;
+    expect(gap(sweep("none"))).toBeLessThan(gap(sweep("out")));
+  });
+  it("places each node where it is on the graph", () => {
+    const [a, b] = sweep("out");
+    expect(a.pan).toBe(0);
+    expect(b.pan).toBeGreaterThan(0);
+    expect(b.frequency).toBeGreaterThan(a.frequency);
+    expect(a.frequency).toBe(
+      cueFor("pitch", { ...event, ...positionSteps(here.x, here.y) })[0]
+        .frequency,
+    );
+  });
+  it("pauses between connections", () => {
+    const two = sweepTones(here, [
+      { ...there, relation: "out" },
+      { ...there, relation: "out" },
+    ]);
+    expect(two[2].start - two[1].start).toBeGreaterThan(
+      2 * (two[1].start - two[0].start),
+    );
   });
 });
