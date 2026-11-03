@@ -151,7 +151,7 @@ test("audio plays on the first keypress by default and changes every design", as
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("F6");
   const design = page.getByRole("combobox", { name: "Sound design" });
-  for (const value of ["pitch", "rhythm", "separator"]) {
+  for (const value of ["pitch", "rhythm", "timbre", "movement", "quiet"]) {
     await design.selectOption(value);
     await expect(design).toHaveValue(value);
     await page.keyboard.press("F6");
@@ -163,91 +163,38 @@ test("audio plays on the first keypress by default and changes every design", as
   expect(errors).toEqual([]);
 });
 
-test("audio icons preview, play before counts, undo and persist on nodes", async ({
+test("arrow navigation plays one position tone for the newly focused node", async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => {
-    const audioWindow = window as typeof window & { iconSounds: string[] };
-    audioWindow.iconSounds = [];
+    const audioWindow = window as typeof window & { playedTones: number };
+    audioWindow.playedTones = 0;
     const createOscillator = AudioContext.prototype.createOscillator;
     AudioContext.prototype.createOscillator = function () {
       const oscillator = createOscillator.call(this);
       const start = oscillator.start.bind(oscillator);
       oscillator.start = (when) => {
-        audioWindow.iconSounds.push(oscillator.type);
+        audioWindow.playedTones++;
         start(when);
       };
       return oscillator;
     };
   });
   await page.goto("/");
-  await enableBrowserSpeech(page);
-  const chooser = page.getByRole("combobox", {
-    name: "Audio icon",
-    exact: true,
-  });
-  await expect(chooser).toHaveValue("");
-  await expect(chooser.getByRole("option")).toHaveCount(7);
-  await chooser.focus();
-  await chooser.selectOption("pluck");
-  await expect(chooser).toBeFocused();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => (window as typeof window & { iconSounds: string[] }).iconSounds,
-      ),
-    )
-    .toEqual(["triangle", "sine"]);
-  await page.evaluate(() => {
-    (window as typeof window & { iconSounds: string[] }).iconSounds = [];
-  });
-  await page.getByRole("button", { name: "Preview icon", exact: true }).click();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => (window as typeof window & { iconSounds: string[] }).iconSounds,
-      ),
-    )
-    .toEqual(["triangle", "sine"]);
-  await page.evaluate(() => {
-    (window as typeof window & { iconSounds: string[] }).iconSounds = [];
-  });
+  const played = () =>
+    page.evaluate(
+      () => (window as typeof window & { playedTones: number }).playedTones,
+    );
   await page.keyboard.press("F6");
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => (window as typeof window & { iconSounds: string[] }).iconSounds,
-      ),
-    )
-    .toEqual(["triangle", "sine", "sine", "sine"]);
-  await page.keyboard.press("Control+z");
-  await expect(chooser).toHaveValue("");
-  await page.keyboard.press("Control+Shift+z");
-  await expect(chooser).toHaveValue("pluck");
-  await expect(page.getByText("Saved locally", { exact: true })).toBeVisible();
-  await page.reload();
-  await expect(chooser).toHaveValue("pluck");
-  await page.keyboard.press("F6");
-  await page.keyboard.press("i");
-  await expect
-    .poll(async () => (await spokenTexts(page)).at(-1))
-    .toContain("Plucked string");
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export JSON" }).click();
-  const download = await downloadPromise;
-  await page
-    .getByLabel("Import graph JSON")
-    .setInputFiles((await download.path())!);
-  await expect(chooser).toHaveValue("pluck");
-  await chooser.selectOption("");
+  await page.waitForTimeout(500);
+  expect(await played()).toBe(0);
+  await page.keyboard.press("ArrowLeft");
   await expect(
-    page.getByRole("button", { name: "Preview icon", exact: true }),
-  ).toBeDisabled();
-  await page.getByRole("button", { name: "Quiet corner", exact: true }).click();
-  await expect(chooser).toHaveValue("bell");
-  expect(errors).toEqual([]);
+    page.getByRole("button", { name: "Community table", exact: true }),
+  ).toBeFocused();
+  await expect.poll(played).toBe(1);
+  await page.waitForTimeout(500);
+  expect(await played()).toBe(1);
 });
 
 test("browser TTS reads instructions, controls, nodes, dialogs and results", async ({
@@ -266,6 +213,23 @@ test("browser TTS reads instructions, controls, nodes, dialogs and results", asy
   await page.waitForTimeout(500);
   expect(await spokenTexts(page)).toEqual([]);
   await enableBrowserSpeech(page);
+  await expect
+    .poll(async () => (await spokenTexts(page)).length)
+    .toBeGreaterThan(0);
+  await page.keyboard.press("F8");
+  await expect(page.getByRole("status", { name: "Editor status" })).toHaveText(
+    "Audio off. Press F8 to turn it on.",
+  );
+  const mutedCount = (await spokenTexts(page)).length;
+  await page.keyboard.press("F6");
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForTimeout(500);
+  expect(await spokenTexts(page)).toHaveLength(mutedCount);
+  await page.keyboard.press("F8");
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toBe("Audio on.");
+  await page.reload();
   await page.keyboard.press("Enter");
   await expect
     .poll(async () => (await spokenTexts(page)).at(-1))

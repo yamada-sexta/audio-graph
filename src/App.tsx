@@ -10,7 +10,6 @@ import {
 import {
   blankGraph,
   commit,
-  connectionDegrees,
   describeEdge,
   describeNode,
   editGraph,
@@ -38,7 +37,6 @@ import {
   splitBy,
 } from "./analysis";
 import {
-  cueFor,
   defaultSettings,
   designs,
   positionSteps,
@@ -48,12 +46,6 @@ import {
   type CueEvent,
   type VariantId,
 } from "./audio/designs";
-import {
-  audioIcon,
-  audioIcons,
-  prependAudioIcon,
-  type AudioIconId,
-} from "./audio/icons";
 import { AudioPlayer } from "./audio/player";
 import { GraphCanvas, type GraphCanvasHandle } from "./components/GraphCanvas";
 import "./App.css";
@@ -112,7 +104,6 @@ export default function App() {
   const selected = createMemo(() =>
     graph().nodes.find((n) => n.id === state().selectedId),
   );
-  const selectedIcon = createMemo(() => audioIcon(selected()?.audioIcon));
   const links = createMemo(() =>
     selected() ? incidentEdges(graph(), selected()!.id) : [],
   );
@@ -133,9 +124,12 @@ export default function App() {
     setMessage("");
     announceTimer = setTimeout(() => setMessage(text), 20);
   }
+  // F8 mutes cues and browser speech for this page load; the status region
+  // keeps updating so screen readers still hear results.
+  const [audioOn, setAudioOn] = createSignal(true);
   const browserSpeech = () => speechSupported && settings().browserSpeech;
   function speakText(text: string) {
-    if (!browserSpeech()) return;
+    if (!audioOn() || !browserSpeech()) return;
     soundRequest++;
     player.speak(text);
   }
@@ -197,10 +191,26 @@ export default function App() {
       if (!modal()) canvas?.focus();
     });
   }
+  // Returning to the graph speaks the node without a tone; only moving to a
+  // new node plays a cue.
+  function returnToGraph() {
+    focusGraph();
+    if (selected()) speakText(describeNode(graph(), selected()!.id));
+  }
   function focusInstructions() {
     stopAudio();
     if (document.activeElement === instructions) readInstructions();
     else instructions.focus();
+  }
+  function toggleAudio() {
+    if (audioOn()) {
+      stopAudio();
+      setAudioOn(false);
+      announce("Audio off. Press F8 to turn it on.", false);
+    } else {
+      setAudioOn(true);
+      announce("Audio on.");
+    }
   }
   function stopAudio() {
     soundRequest++;
@@ -225,7 +235,12 @@ export default function App() {
       });
     return audioStarting;
   }
-  async function sound(kind: CueEvent["kind"], speech?: string) {
+  async function sound(
+    kind: CueEvent["kind"],
+    speech?: string,
+    direction?: Direction,
+  ) {
+    if (!audioOn()) return;
     const request = ++soundRequest;
     const ready = await ensureAudio();
     if (request !== soundRequest) return;
@@ -237,64 +252,44 @@ export default function App() {
       return;
     }
     const node = selected();
-    const tones = cueFor(settings().variant, {
-      kind,
-      incoming: node ? connectionDegrees(graph(), node.id).incoming : 0,
-      outgoing: node ? connectionDegrees(graph(), node.id).outgoing : 0,
-      panStep: node ? positionSteps(node.x, node.y).panStep : 0,
-    });
-    player.playTones(
-      kind === "navigate" || kind === "orient"
-        ? prependAudioIcon(node?.audioIcon, tones)
-        : tones,
+    player.play(
+      {
+        kind,
+        ...(node
+          ? positionSteps(node.x, node.y)
+          : { pitchStep: 4, panStep: 0 }),
+        connections: node ? incidentEdges(graph(), node.id).length : 0,
+        voice: node?.voice ?? 0,
+        direction,
+      },
       settings(),
       browserSpeech()
         ? (speech ?? (node ? describeNode(graph(), node.id) : "Empty graph."))
         : "",
     );
   }
-  async function previewAudioIcon(id = selected()?.audioIcon, speech?: string) {
-    const icon = audioIcon(id);
-    if (!icon)
-      return announce(speech ?? "This node has no additional audio icon.");
-    const request = ++soundRequest;
-    const ready = await ensureAudio();
-    if (request !== soundRequest) return;
-    const text = speech ?? `${icon.name}. ${icon.description}`;
-    if (ready)
-      player.playTones(icon.tones, settings(), browserSpeech() ? text : "");
-    else speakText(text);
-  }
-  function changeAudioIcon(id: AudioIconId | undefined) {
-    if (!selected() || id === selected()!.audioIcon) return;
-    try {
-      const text = `${selected()!.label}: ${audioIcon(id)?.name ?? "no additional audio icon"}.`;
-      setHistory((history) =>
-        commit(
-          history,
-          editGraph(history.present, {
-            type: "set-audio-icon",
-            id: selected()!.id,
-            audioIcon: id,
-          }),
-        ),
-      );
-      setError("");
-      announce(text, false);
-      void previewAudioIcon(id, text);
-    } catch (error) {
-      boundary((error as Error).message);
-    }
-  }
-
   function selectNode(id: string, focus = true) {
     // Native dialog close restores its opener before we focus the edited node.
     // That intermediate focus must not overwrite the edit's selection.
     if (modal()) return;
+    const previous = selected();
     if (id !== state().selectedId) {
+      const next = findNode(graph(), id);
       setHistory((h) => ({ ...h, present: { ...h.present, selectedId: id } }));
-      void sound("navigate");
-    } else if (focus) void sound("orient");
+      const dx = next.x - (previous?.x ?? next.x),
+        dy = next.y - (previous?.y ?? next.y);
+      void sound(
+        "navigate",
+        undefined,
+        Math.abs(dx) > Math.abs(dy)
+          ? dx > 0
+            ? "right"
+            : "left"
+          : dy > 0
+            ? "down"
+            : "up",
+      );
+    }
     if (focus) focusGraph();
   }
   function boundary(text: string) {
@@ -415,6 +410,7 @@ export default function App() {
     const list = bearings(graph(), origin.id);
     const text = describeBearings(list);
     announce(text, false);
+    if (!audioOn()) return;
     const request = ++soundRequest;
     const ready = await ensureAudio();
     if (request !== soundRequest) return;
@@ -566,7 +562,7 @@ export default function App() {
       return;
     }
     if (event.altKey) return;
-    if (/^[1-3]$/.test(event.key)) {
+    if (/^[1-5]$/.test(event.key)) {
       event.preventDefault();
       chooseVariant(designs[+event.key - 1].id);
       return;
@@ -601,10 +597,6 @@ export default function App() {
       case " ":
         event.preventDefault();
         describeSelection();
-        break;
-      case "i":
-        event.preventDefault();
-        void previewAudioIcon();
         break;
       case "o":
         event.preventDefault();
@@ -662,8 +654,10 @@ export default function App() {
       );
     } else if (event.key === "F6") {
       event.preventDefault();
-      focusGraph();
-      void sound("orient");
+      returnToGraph();
+    } else if (event.key === "F8") {
+      event.preventDefault();
+      toggleAudio();
     } else if (event.key === "Escape") {
       event.preventDefault();
       stopAudio();
@@ -801,8 +795,8 @@ export default function App() {
       >
         <h1 id="instructions-title">Quick instructions</h1>
         <p class="instruction-intro" id="instruction-access">
-          Speech and sound cues are always on. Press Enter to reread these
-          instructions.
+          Sound cues are on; press F8 to turn audio off or on. Press Enter to
+          reread these instructions.
         </p>
         <ul id="instruction-list" class="instruction-list">
           <li>
@@ -845,9 +839,6 @@ export default function App() {
             <kbd>Space</kbd>: Describe the node and connections.
           </li>
           <li>
-            <kbd>I</kbd>: Preview this node’s audio icon.
-          </li>
-          <li>
             <kbd>O</kbd>: Hear connected nodes in clock order.
           </li>
           <li>
@@ -864,10 +855,13 @@ export default function App() {
             <kbd>Ctrl or Command+Z</kbd>: Undo; Shift to redo.
           </li>
           <li>
-            <kbd>1–3</kbd>: Choose a sound design.
+            <kbd>1–5</kbd>: Choose a sound design.
           </li>
           <li>
             <kbd>Escape</kbd>: Cancel or stop audio.
+          </li>
+          <li>
+            <kbd>F8</kbd>: Turn audio off or on.
           </li>
           <li>
             <kbd>?</kbd>: Reread instructions.
@@ -877,13 +871,7 @@ export default function App() {
           Editing keys work on graph nodes. Arrows also work outside the graph.
           Inputs and dialogs keep normal keys. Changes save automatically.
         </p>
-        <button
-          class="primary"
-          onClick={() => {
-            focusGraph();
-            void sound("orient");
-          }}
-        >
+        <button class="primary" onClick={returnToGraph}>
           Start editing
         </button>
       </section>
@@ -974,37 +962,6 @@ export default function App() {
               </button>
             </div>
           </div>
-          <div class="node-icon-controls">
-            <label for="node-audio-icon">Audio icon</label>
-            <select
-              id="node-audio-icon"
-              disabled={!selected()}
-              value={selected()?.audioIcon ?? ""}
-              aria-describedby="audio-icon-description"
-              onChange={(event) =>
-                changeAudioIcon(
-                  (event.currentTarget.value || undefined) as
-                    AudioIconId | undefined,
-                )
-              }
-            >
-              <option value="">No additional icon</option>
-              <For each={audioIcons}>
-                {(icon) => <option value={icon.id}>{icon.name}</option>}
-              </For>
-            </select>
-            <button
-              disabled={!selectedIcon()}
-              onClick={() => void previewAudioIcon()}
-              aria-keyshortcuts="i"
-            >
-              Preview icon
-            </button>
-            <p id="audio-icon-description" class="control-note">
-              {selectedIcon()?.description ??
-                "Choose an optional sound for this node. The example graph includes demo icons."}
-            </p>
-          </div>
           <Show when={sourceId()}>
             <div class="connection-mode">
               <p role="status">
@@ -1092,10 +1049,7 @@ export default function App() {
             </For>
           </select>
         </label>
-        <p class="control-note">
-          {design().guide} Undirected edges count once in both incoming and
-          outgoing.
-        </p>
+        <p class="control-note">{design().guide}</p>
         <label class="range-setting" for="volume">
           Volume <span aria-hidden="true">{settings().volume}%</span>
           <input
@@ -1138,6 +1092,10 @@ export default function App() {
             : "Browser speech is unavailable."}
         </p>
         <div class="audio-actions">
+          <button aria-keyshortcuts="F8" onClick={toggleAudio}>
+            {audioOn() ? "Turn audio off" : "Turn audio on"}{" "}
+            <kbd aria-hidden="true">F8</kbd>
+          </button>
           <button
             disabled={!browserSpeech()}
             onClick={() => {

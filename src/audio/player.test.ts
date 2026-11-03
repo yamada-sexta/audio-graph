@@ -3,13 +3,13 @@ import { AudioPlayer } from "./player";
 import { defaultSettings, type CueEvent } from "./designs";
 const event: CueEvent = {
   kind: "navigate",
-  incoming: 1,
-  outgoing: 2,
+  pitchStep: 3,
+  panStep: 0,
+  connections: 2,
+  voice: 0,
 };
 let started: number;
 let stopped: number;
-let noiseStarted: number;
-let noiseStopped: number;
 let pans: number[];
 const parameter = () => ({
   setTargetAtTime: vi.fn(),
@@ -20,7 +20,6 @@ const parameter = () => ({
 class FakeContext {
   state = "running";
   currentTime = 0;
-  sampleRate = 48000;
   destination = {};
   resume = vi.fn(async () => {});
   close = vi.fn(async () => {});
@@ -32,23 +31,6 @@ class FakeContext {
       pan: { ...parameter(), setValueAtTime: (v: number) => pans.push(v) },
       connect() {},
       disconnect() {},
-    };
-  }
-  createBuffer(_channels: number, length: number) {
-    return { getChannelData: () => new Float32Array(length) };
-  }
-  createBufferSource() {
-    return {
-      buffer: null,
-      connect() {},
-      disconnect() {},
-      onended: null,
-      start() {
-        noiseStarted++;
-      },
-      stop() {
-        noiseStopped++;
-      },
     };
   }
   createOscillator() {
@@ -70,8 +52,6 @@ class FakeContext {
 beforeEach(() => {
   started = 0;
   stopped = 0;
-  noiseStarted = 0;
-  noiseStopped = 0;
   pans = [];
   vi.useFakeTimers();
   vi.stubGlobal("AudioContext", FakeContext);
@@ -91,36 +71,20 @@ describe("playback scheduling", () => {
     const player = new AudioPlayer(vi.fn());
     await player.enable(25);
     player.play(event, defaultSettings);
-    player.play({ ...event, incoming: 2 }, defaultSettings);
+    player.play({ ...event, pitchStep: 5 }, defaultSettings);
     vi.runAllTimers();
-    expect(started).toBe(2);
-  });
-  it("renders one noise separator, with pitched oscillators only for the exact counts", async () => {
-    const onError = vi.fn();
-    const player = new AudioPlayer(onError);
-    await player.enable(70);
-    player.play(
-      { kind: "navigate", incoming: 3, outgoing: 2 },
-      { ...defaultSettings, variant: "separator" },
-    );
-    vi.runAllTimers();
-    expect(onError).not.toHaveBeenCalled();
-    expect(started).toBe(5);
-    expect(noiseStarted).toBe(1);
-    const previousStops = noiseStopped;
-    player.stop();
-    expect(noiseStopped).toBe(previousStops + 1);
+    expect(started).toBe(1);
   });
   it("pans position cues and leaves centred cues unpanned", async () => {
     const player = new AudioPlayer(vi.fn());
     await player.enable(25);
     player.play({ ...event, panStep: -3 }, defaultSettings);
     vi.runAllTimers();
-    expect(pans).toHaveLength(2);
+    expect(pans).toHaveLength(1);
     expect(pans[0]).toBeLessThan(0);
     player.play({ ...event, panStep: 0 }, defaultSettings);
     vi.runAllTimers();
-    expect(pans).toHaveLength(2);
+    expect(pans).toHaveLength(1);
   });
   it("cancels pending cues and running oscillators", async () => {
     const player = new AudioPlayer(vi.fn());
@@ -152,7 +116,7 @@ describe("playback scheduling", () => {
     await player.enable(25);
     player.play(event, defaultSettings, "My idea");
     vi.runAllTimers();
-    expect(started).toBe(2);
+    expect(started).toBe(1);
     expect(speak).toHaveBeenCalledOnce();
   });
   it("cancels queued speech when switching designs", async () => {

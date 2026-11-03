@@ -193,38 +193,12 @@ describe("spatial keyboard navigation", () => {
 });
 
 describe("persistence and migration", () => {
-  it("assigns, undoes and round-trips optional node icons without changing the graph", () => {
-    const initial = threeNodes();
-    const assigned = editGraph(initial, {
-      type: "set-audio-icon",
-      id: "a",
-      audioIcon: "reed",
-    });
-    const history = commit(
-      { present: initial, past: [], future: [] },
-      assigned,
-    );
-    expect(findNode(initial.graph, "a").audioIcon).toBeUndefined();
-    expect(findNode(assigned.graph, "a").audioIcon).toBe("reed");
-    expect(
-      findNode(undo(history).present.graph, "a").audioIcon,
-    ).toBeUndefined();
-    expect(findNode(redo(undo(history)).present.graph, "a").audioIcon).toBe(
-      "reed",
-    );
-    expect(importGraph(exportGraph(assigned))).toEqual(assigned);
-    expect(assigned.graph.edges).toEqual(initial.graph.edges);
-    const cleared = editGraph(assigned, { type: "set-audio-icon", id: "a" });
-    expect(findNode(cleared.graph, "a")).not.toHaveProperty("audioIcon");
-  });
-  it("validates icon IDs while accepting existing files without icons", () => {
-    expect(importGraph(exportGraph(threeNodes()))).toEqual(threeNodes());
-    const file = JSON.parse(exportGraph(exampleGraph()));
-    file.graph.nodes[0].audioIcon = "missing-preset";
-    expect(() => importGraph(JSON.stringify(file))).toThrow(/audio icon/);
-    expect(
-      exampleGraph().graph.nodes.filter((node) => node.audioIcon),
-    ).toHaveLength(4);
+  it("imports files saved with audio icons and drops the retired field", () => {
+    const file = JSON.parse(exportGraph(threeNodes()));
+    file.graph.nodes[0].audioIcon = "reed";
+    const state = importGraph(JSON.stringify(file));
+    expect(findNode(state.graph, "a")).not.toHaveProperty("audioIcon");
+    expect(state).toEqual(threeNodes());
   });
 
   it("migrates legacy maps to independent nodes and edges while preserving IDs", () => {

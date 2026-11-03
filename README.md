@@ -27,16 +27,16 @@ Editing commands apply while a node or the empty canvas is focused. Arrow keys a
 | C, then navigation keys, then Enter | Connect the starting node to the selected target. Escape cancels.                                          |
 | L                                   | Open incident connections to review, follow, label, change directionality, or remove an edge.              |
 | Alt + arrows                        | Move the node 20 pixels without changing its edges. Add Shift for 80 pixels. Reports layout changes.       |
-| I                                   | Preview the selected node’s audio icon.                                                                    |
 | O                                   | Look around: connected nodes by clock direction (12 is up), with a spatial sound sweep.                    |
 | A                                   | Check layout: count overlapping nodes and crossing lines, and name the node with the most problems.        |
 | Delete / Backspace                  | Confirm deletion of this node and its incident edges. Other nodes remain.                                  |
 | Ctrl/⌘ Z / Ctrl/⌘ Shift Z           | Undo / redo.                                                                                               |
 | Space                               | Describe the node and its connections; play its orientation cue if audio is enabled.                       |
-| 1–3                                 | Change audio design while retaining graph focus.                                                           |
+| 1–5                                 | Change audio design while retaining graph focus.                                                           |
 | Tab / Shift Tab                     | Move through editor controls. Only the selected graph node is in the Tab order.                            |
 | F6                                  | Return focus to the selected graph node from other controls.                                               |
 | Escape                              | Close dialogs or cancel connection mode; otherwise stop audio and return to the graph.                     |
+| F8                                  | Turn sound cues and browser speech off or on for this page load. Status messages continue.                 |
 | ?                                   | Focus the opening instructions outside text fields.                                                        |
 
 Clicking or tapping empty canvas space selects the nearest node, including after zooming or scrolling. Arrow navigation follows canvas position independently of connectivity. **L → Go to connected node** follows a specific edge. The full node list remains reachable with Page Up/Down even when no node lies in an arrow direction. Native modal dialogs contain focus and return it to the selected node on closing. Labels, connection counts, directionality and operation results have text equivalents.
@@ -46,21 +46,6 @@ Clicking or tapping empty canvas space selects the nearest node, including after
 The model stores independent `nodes` and `edges` arrays. It supports cycles, multiple incoming connections, reciprocal edges, parallel edges, self-connections and disconnected nodes. There is no root, parent, subtree or acyclicity requirement. The canvas renders each edge, with arrowheads for directed edges.
 
 **C** creates a directed edge from the starting node to the target, including the same node. In **L**, edit its label or turn off directionality for an undirected connection. To create a reverse edge, start another connection from the other node. Removing a connection preserves both endpoints. Deleting a node removes only that node and its incident edges.
-
-## Node audio icons
-
-Select a node and choose an **Audio icon** preset. Choosing a preset previews it; **Preview icon** or **I** repeats it. The icon plays before the selected node’s connection-count cue. Assignments support undo, autosave and JSON import/export. **No additional icon** clears the assignment.
-
-| Preset         | Sound                                                                   |
-| -------------- | ----------------------------------------------------------------------- |
-| Soft bell      | Quiet, high bell with a long, shimmering decay.                         |
-| Wood block     | Low, short knock with a dry noise attack.                               |
-| Plucked string | Medium-low triangle-wave pluck with a quick attack and stronger volume. |
-| Warm reed      | Middle-pitched reed with a slower swell and longer duration.            |
-| Rising chime   | Three bright notes rising in pitch.                                     |
-| Soft drum      | Deep falling-pitch thump with a short noise layer.                      |
-
-Load **Example** to try icons on Music circle (Plucked string), Community mural (Rising chime), Community table (Wood block) and Quiet corner (Soft bell). Other nodes have no additional icon. The presets use Web Audio synthesis, including harmonics, different waveforms, noise, envelopes, pitches, levels and timings; no sound files are downloaded.
 
 ## Layout and connectivity feedback
 
@@ -73,19 +58,20 @@ Sighted readers notice overlaps, crossing lines and isolated groups at a glance.
 
 ## Audio designs
 
-Sound cues are always enabled; the first keypress or pointer interaction starts Web Audio. Browser speech is off by default so it does not talk over a screen reader, which already reads focus and the status region. Turn on **Browser voice** in Audio settings when not using a screen reader. Old saved mute settings are ignored. Choose a sound design in Audio settings or press **1–3** in the graph.
+Sound cues are on at each page load (press **F8** to turn audio off or on); the first keypress or pointer interaction starts Web Audio. Moving to a new node plays one cue. Choose a sound design in Audio settings or press **1–5** in the graph.
 
-| Design                     | Mapping                                                                                                                                                                                |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Two tones                  | Low incoming tone, then high outgoing tone. Each edge in that direction raises its tone one semitone, capped at 12. Lowest pitch means zero. Horizontal node position sets stereo pan. |
-| Counted sounds             | Exactly one low sound per incoming edge, a pause, then exactly one high sound per outgoing edge. Zero edges produces no count sounds.                                                  |
-| Counted sounds + separator | Identical sounds for both counts: incoming sounds, one unpitched noise marker, then outgoing sounds. Zero edges produces no count sounds; the single noise marker remains.             |
+| Design            | Mapping                                                                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pitch position    | Vertical canvas position determines a pentatonic pitch: higher nodes sound higher, capped to ten steps. Horizontal position sets stereo pan, capped short of hard left/right. |
+| Connection rhythm | One pulse per incident edge up to four; five or more uses three short pulses and one long pulse. An isolated node has one long low tone. A self-connection counts once.       |
+| Node voices       | Each node retains one of four textures: round, hollow, bell or soft reed. Textures repeat across nodes and do not change when a node moves.                                   |
+| Movement motifs   | Up rises, Down falls, Left uses two low notes, Right uses two high notes. Space provides position on demand.                                                                  |
+| Quiet landmarks   | Navigation sounds only for isolated nodes and junctions with three or more incident edges. Space provides position on demand.                                                 |
 
-Each undirected edge contributes once to both incoming and outgoing counts. Self-loops also contribute once to each count. The undirected edge total is additionally read aloud. Browser voice reads exact counts in all designs.
 All designs share boundary and edit-confirmation sounds. Web Audio synthesizes the cues; there are no downloaded audio assets. These mappings are research candidates, not validated accessibility findings. See [docs/FEATURES.md](docs/FEATURES.md) for the feature inventory, missing features, and comparison with related work.
 
 - **Volume** starts at 70%. **Cue delay** starts at 150 ms and ranges from 0–1,000 ms.
-- **Browser speech**, when Browser voice is on, reads instructions, focused controls, node counts, dialogs and editing results. Press Enter on the opening instructions or ? to read them again. It uses browser/OS speech and separate system volume; some platform voices may use remote services.
+- **Browser voice** is off by default. Leave it off with a screen reader to avoid duplicate speech. When on, it reads instructions, focused controls, nodes, dialogs and editing results. It uses browser/OS speech and separate system volume; some platform voices may use remote services.
 - Rapid navigation replaces stale playback. Changing settings and hiding the page stop playback. External screen-reader speech cannot be detected or synchronized; adjust delay as needed.
 
 ### Firefox speech on Linux
@@ -150,7 +136,7 @@ pnpm test:e2e
 pnpm exec prettier --check .
 ```
 
-Playwright builds and serves the production bundle on port 4173. Unit tests cover arbitrary graph topology, spatial navigation, editing, history, validation, migration, degree mappings, layout analysis, directional sweeps, speech and cancellation. `tests/keyboard.spec.ts` performs its interactions exclusively through keyboard events, with no clicks, scripted focus or field filling. Browser coverage also checks file round trips, legacy saves, audio on the first keypress, nearest-node clicks and taps after zoom and scroll, desktop/mobile layouts, arrow navigation outside the canvas, first-focus instructions, native input keys, browser speech API calls and axe accessibility checks. Speech is mocked in browser tests; actual voice quality requires listening on the target browser.
+Playwright builds and serves the production bundle on port 4173. Unit tests cover arbitrary graph topology, spatial navigation, editing, history, validation, migration, audio mappings, layout analysis, directional sweeps, speech and cancellation. `tests/keyboard.spec.ts` performs its interactions exclusively through keyboard events, with no clicks, scripted focus or field filling. Browser coverage also checks file round trips, legacy saves, audio on the first keypress, nearest-node clicks and taps after zoom and scroll, desktop/mobile layouts, arrow navigation outside the canvas, first-focus instructions, native input keys, browser speech API calls and axe accessibility checks. Speech is mocked in browser tests; actual voice quality requires listening on the target browser.
 
 Automated checks do not establish screen-reader compatibility or audio intelligibility. Manual NVDA/Chrome and VoiceOver/Safari testing remains necessary and has not been performed in this environment.
 
@@ -158,8 +144,7 @@ Automated checks do not establish screen-reader compatibility or audio intelligi
 
 - `src/model.ts`: graph state, mutations, spatial navigation, history and file validation/migration.
 - `src/components/GraphCanvas.tsx`: native node buttons, SVG edges, nearest-node pointer selection, focus and scrolling.
-- `src/audio/designs.ts`: three degree mappings, directional sweeps, shared cues and settings.
-- `src/audio/icons.ts`: optional per-node sound presets and sequencing.
+- `src/audio/designs.ts`: five navigation mappings, directional sweeps, shared cues and settings.
 - `src/audio/player.ts`: synthesis, activation, cancellation and optional speech.
 - `src/App.tsx`: keyboard commands, dialogs, controls and local persistence.
 
