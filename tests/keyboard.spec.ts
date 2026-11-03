@@ -34,7 +34,7 @@ test("starts with instructions and navigates the graph with all four arrows outs
   await page.goto("/");
   const instructions = page.getByRole("region", { name: "Quick instructions" });
   await expect(instructions).toBeFocused();
-  await expect(instructions.getByRole("listitem")).toHaveCount(23);
+  await expect(instructions.getByRole("listitem")).toHaveCount(24);
   await expect(page.getByRole("status", { name: "Editor status" })).toBeEmpty();
   await expect(page.getByRole("button", { name: "Keyboard help" })).toHaveCount(
     0,
@@ -140,6 +140,74 @@ test("creates, renames, connects, edits an edge, deletes and undoes using only k
   await page.keyboard.press("F6");
   await expect(node).toBeFocused();
   expect(errors).toEqual([]);
+});
+
+test("V toggles browser voice without interfering with typing or other shortcuts", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const voice = page.getByRole("switch", { name: "Browser voice" });
+  const status = page.getByRole("status", { name: "Editor status" });
+  await expect(voice).toHaveAttribute("aria-keyshortcuts", "v");
+  await page.keyboard.down("v");
+  await expect(voice).toBeChecked();
+  await page.keyboard.down("v");
+  await page.keyboard.up("v");
+  await expect(voice).toBeChecked();
+  await expect(status).toHaveText("Browser voice enabled.");
+  await expect(
+    page.getByRole("button", { name: /enable audio/i }),
+  ).toBeVisible();
+  expect(await spokenTexts(page)).toEqual([]);
+
+  await page.keyboard.press("F8");
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toBe("Audio enabled.");
+  await page.keyboard.press("F6");
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toContain("Neighborhood gathering");
+  const cancels = () =>
+    page.evaluate(
+      () => (window as typeof window & { speechCancels: number }).speechCancels,
+    );
+  const before = await cancels();
+  const spokenCount = (await spokenTexts(page)).length;
+  await page.keyboard.press("v");
+  await expect(voice).not.toBeChecked();
+  await expect(status).toHaveText("Browser voice disabled.");
+  expect(await cancels()).toBeGreaterThan(before);
+  expect(await spokenTexts(page)).toHaveLength(spokenCount);
+  await expect(
+    page.getByRole("button", { name: /disable audio/i }),
+  ).toBeVisible();
+
+  for (const key of ["Control+v", "Meta+v", "Alt+v"]) {
+    await page.keyboard.press(key);
+    await expect(voice).not.toBeChecked();
+  }
+  await tabTo(page, "combobox", "Sound design");
+  await page.keyboard.press("v");
+  await expect(voice).not.toBeChecked();
+  await page.keyboard.press("F6");
+  await page.keyboard.press("n");
+  await page.keyboard.type("v");
+  await expect(page.getByLabel("Node label", { exact: true })).toHaveValue("v");
+  await expect(voice).not.toBeChecked();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("v");
+  await expect(voice).not.toBeChecked();
+  await page.keyboard.press("Escape");
+
+  await page.keyboard.press("Shift+v");
+  await expect(voice).toBeChecked();
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toBe("Browser voice enabled.");
+  await expect(page.getByText("Saved locally", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(voice).toBeChecked();
 });
 
 test("keyboard controls reach audio settings, instructions, and a new empty graph", async ({

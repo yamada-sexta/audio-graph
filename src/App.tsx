@@ -706,13 +706,23 @@ export default function App() {
       !(event.target as HTMLElement).closest(
         "input,textarea,select,[contenteditable]",
       ) &&
-      ["r", "p"].includes(event.key.toLowerCase())
+      ["r", "p", "v"].includes(event.key.toLowerCase())
     ) {
       event.preventDefault();
-      if (!event.repeat)
-        event.key.toLowerCase() === "r"
-          ? beginRecording("r")
-          : previewRecording();
+      if (!event.repeat) {
+        if (event.key.toLowerCase() === "v") {
+          if (speechSupported) {
+            updateSettings({ browserSpeech: !settings().browserSpeech });
+            announce(
+              `Browser voice ${settings().browserSpeech ? "enabled" : "disabled"}.`,
+            );
+          }
+        } else {
+          event.key.toLowerCase() === "r"
+            ? beginRecording("r")
+            : previewRecording();
+        }
+      }
       return;
     }
     if (
@@ -985,6 +995,9 @@ export default function App() {
           </li>
           <li>
             <kbd>F8</kbd>: Enable or disable audio.
+          </li>
+          <li>
+            <kbd>V</kbd>: Enable or disable browser voice.
           </li>
           <li>
             <kbd>?</kbd>: Reread instructions.
@@ -1276,6 +1289,7 @@ export default function App() {
             id="browser-speech"
             type="checkbox"
             role="switch"
+            aria-keyshortcuts="v"
             disabled={!speechSupported}
             checked={settings().browserSpeech}
             onChange={(e) =>

@@ -39,6 +39,7 @@ Editing commands apply while a node or the empty canvas is focused. Arrow keys a
 | F6                                  | Return focus to the selected graph node from other controls.                                               |
 | Escape                              | Close dialogs or cancel connection mode; otherwise stop audio and return to the graph.                     |
 | F8                                  | Enable / disable audio (sound cues and browser speech). Status messages continue while it is off.          |
+| V                                   | Enable / disable browser voice outside inputs and dialogs. Audio must also be enabled with F8.            |
 | ?                                   | Focus the opening instructions outside text fields.                                                        |
 
 Clicking or tapping empty canvas space selects the nearest node, including after zooming or scrolling. Arrow navigation follows canvas position independently of connectivity. **L → Go to connected node** follows a specific edge. The full node list remains reachable with Page Up/Down even when no node lies in an arrow direction. Native modal dialogs contain focus and return it to the selected node on closing. Labels, connection counts, directionality and operation results have text equivalents.
