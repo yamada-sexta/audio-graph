@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   blankGraph,
   commit,
+  connectionDegrees,
   editGraph,
   exampleGraph,
   exportGraph,
@@ -66,6 +67,27 @@ describe("arbitrary graph topology", () => {
       state = editGraph(state, { type: "add-edge", edge: e });
     expect(state.graph.edges).toHaveLength(5);
     expect(neighbors(state.graph, "a").map((n) => n.id)).toEqual(["a", "b"]);
+  });
+  it("counts incoming, outgoing and undirected edges separately, including loops and parallel edges", () => {
+    const state = threeNodes();
+    state.graph.edges = [
+      edge("ab", "a", "b"),
+      edge("ab2", "a", "b"),
+      edge("ba", "b", "a"),
+      edge("aa", "a", "a"),
+      edge("ac", "a", "c", false),
+      edge("aa2", "a", "a", false),
+    ];
+    expect(connectionDegrees(state.graph, "a")).toEqual({
+      incoming: 2,
+      outgoing: 3,
+      undirected: 2,
+    });
+    expect(connectionDegrees(state.graph, "c")).toEqual({
+      incoming: 0,
+      outgoing: 0,
+      undirected: 1,
+    });
   });
   it("deletes only the node and its incident connections, preserving other nodes and edges", () => {
     const state = threeNodes();

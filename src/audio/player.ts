@@ -61,6 +61,31 @@ export class AudioPlayer {
     this.utterance = undefined;
   }
 
+  speak(text: string) {
+    this.stop();
+    this.speakNow(text, this.generation);
+  }
+
+  private speakNow(text: string, generation: number) {
+    if (
+      generation !== this.generation ||
+      typeof speechSynthesis === "undefined" ||
+      typeof SpeechSynthesisUtterance === "undefined"
+    )
+      return;
+    this.utterance = new SpeechSynthesisUtterance(text);
+    this.utterance.rate = 1;
+    this.utterance.onerror = (event) => {
+      if (
+        generation === this.generation &&
+        event.error !== "interrupted" &&
+        event.error !== "canceled"
+      )
+        this.onError("Browser speech is unavailable.");
+    };
+    speechSynthesis.speak(this.utterance);
+  }
+
   play(event: CueEvent, settings: AudioSettings, speech = "", preview = false) {
     this.stop();
     const generation = this.generation;
@@ -82,24 +107,7 @@ export class AudioPlayer {
       if (settings.voice && speech && !preview) {
         this.speechTimer = setTimeout(
           () => {
-            if (
-              generation !== this.generation ||
-              typeof speechSynthesis === "undefined"
-            )
-              return;
-            this.utterance = new SpeechSynthesisUtterance(speech);
-            this.utterance.rate = 1;
-            this.utterance.onerror = (event) => {
-              if (
-                generation === this.generation &&
-                event.error !== "interrupted" &&
-                event.error !== "canceled"
-              )
-                this.onError(
-                  "Browser voice is unavailable. Screen-reader access is still available.",
-                );
-            };
-            speechSynthesis.speak(this.utterance);
+            this.speakNow(speech, generation);
           },
           duration + (duration ? 50 : 0),
         );

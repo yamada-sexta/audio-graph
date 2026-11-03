@@ -10,6 +10,7 @@ import {
 import {
   blankGraph,
   commit,
+  connectionDegrees,
   describeEdge,
   describeNode,
   editGraph,
@@ -55,6 +56,8 @@ export default function App() {
       const saved = JSON.parse(raw);
       initial = importGraph(JSON.stringify(saved.document ?? saved.map));
       initialSettings = readSettings(saved.settings);
+      if (saved.speechVersion !== 1)
+        initialSettings = { ...initialSettings, voice: true };
     }
   } catch {
     loadError =
@@ -66,11 +69,9 @@ export default function App() {
     future: [],
   });
   const [settings, setSettings] = createSignal<AudioSettings>(initialSettings);
-  const [activated, setActivated] = createSignal(false);
+  const [activated, setActivated] = createSignal(true);
   const [error, setError] = createSignal(loadError);
-  const [message, setMessage] = createSignal(
-    "Arrow keys move between nodes. N adds a node. C starts a connection.",
-  );
+  const [message, setMessage] = createSignal("");
   const [saved, setSaved] = createSignal(false);
   const [modal, setModal] = createSignal<Modal | null>(null);
   const [label, setLabel] = createSignal("");
@@ -79,14 +80,19 @@ export default function App() {
   const [edgeId, setEdgeId] = createSignal("");
   const [edgeLabel, setEdgeLabel] = createSignal("");
   const [edgeDirected, setEdgeDirected] = createSignal(false);
-  const [zoom, setZoom] = createSignal(1);
-  const [previewValue, setPreviewValue] = createSignal(2);
   let canvas: GraphCanvasHandle | undefined;
-  let editDialog!: HTMLDialogElement, helpDialog!: HTMLDialogElement;
+  const [zoom, setZoom] = createSignal(1);
+  let editDialog!: HTMLDialogElement;
+  let instructions!: HTMLElement;
   let textInput!: HTMLInputElement, fileInput!: HTMLInputElement;
   let saveTimer: ReturnType<typeof setTimeout>,
     announceTimer: ReturnType<typeof setTimeout>;
   const player = new AudioPlayer(setError);
+  let audioReady = false;
+  let audioStarting: Promise<boolean> | undefined;
+  let soundRequest = 0;
+  let speechUnlocked = false;
+  let narratedDialog: HTMLDialogElement | null = null;
   const state = () => history().present;
   const graph = () => state().graph;
   const selected = createMemo(() =>
@@ -100,30 +106,126 @@ export default function App() {
     designs.find((d) => d.id === settings().variant)!,
   );
   const speechSupported = typeof window.speechSynthesis !== "undefined";
-  function announce(text: string) {
+  function announce(text: string, spoken = true) {
+    if (spoken) speakText(text);
     clearTimeout(announceTimer);
     setMessage("");
     announceTimer = setTimeout(() => setMessage(text), 20);
   }
+  function speakText(text: string) {
+    if (
+      !speechUnlocked ||
+      !activated() ||
+      !settings().voice ||
+      !speechSupported
+    )
+      return;
+    soundRequest++;
+    player.speak(text);
+  }
+  function readInstructions() {
+    speakText(instructions.textContent!.replace(/\s+/g, " ").trim());
+  }
+  function describeControl(element: HTMLElement) {
+    const input = element as HTMLInputElement;
+    const labels =
+      "labels" in element
+        ? Array.from(input.labels ?? [])
+            .map((label) => label.textContent)
+            .join(" ")
+        : "";
+    const name =
+      element.getAttribute("aria-label") ||
+      labels ||
+      element.textContent ||
+      "Control";
+    if (element instanceof HTMLSelectElement)
+      return `${name}. ${element.selectedOptions[0]?.textContent ?? ""}. Selection.`;
+    if (element instanceof HTMLInputElement) {
+      if (input.type === "checkbox")
+        return `${name}. ${input.checked ? "On" : "Off"}.`;
+      if (input.type === "range")
+        return `${name.split(/\s+\d/)[0]}. ${input.value}${input.id === "volume" ? " percent" : " milliseconds"}.`;
+      return `${name}. ${input.value || "Empty"}. Text field.`;
+    }
+    return `${name}. Button.`;
+  }
+  function onAppFocus(event: FocusEvent) {
+    const element = event.target as HTMLElement;
+    const dialog = element.closest("dialog");
+    if (modal() && !dialog) return;
+    const prefix =
+      dialog && dialog !== narratedDialog
+        ? `${dialog.querySelector("h2")?.textContent}. ${Array.from(
+            dialog.querySelectorAll("p"),
+          )
+            .map((p) => p.textContent)
+            .join(" ")} `
+        : "";
+    narratedDialog = dialog;
+    if (element === instructions) return readInstructions();
+    if (element.matches(".graph-node")) return;
+    if (element.matches(".graph-viewport"))
+      return speakText("Empty graph. Add a node.");
+    if (element.matches("button,input,select"))
+      speakText(prefix + describeControl(element));
+  }
+  function onAppChange(event: Event) {
+    const element = event.target as HTMLElement;
+    if (element.matches("select,input[type=checkbox],input[type=range]"))
+      speakText(describeControl(element));
+  }
   function focusGraph() {
     queueMicrotask(() => {
-      if (!modal() && !helpDialog?.open) canvas?.focus();
+      if (!modal()) canvas?.focus();
     });
   }
-  function sound(
-    kind: CueEvent["kind"],
-    speech?: string,
-    direction?: Direction,
-  ) {
+  function focusInstructions() {
+    stopAudio();
+    if (document.activeElement === instructions) readInstructions();
+    else instructions.focus();
+  }
+  function stopAudio() {
+    soundRequest++;
+    player.stop();
+  }
+  function ensureAudio(): Promise<boolean> {
+    if (audioReady) return Promise.resolve(true);
+    if (audioStarting) return audioStarting;
+    audioStarting = player
+      .enable(settings().volume)
+      .then(() => {
+        audioReady = true;
+        player.setVolume(settings().volume);
+        return true;
+      })
+      .catch((error: Error) => {
+        setError(error.message);
+        return false;
+      })
+      .finally(() => {
+        audioStarting = undefined;
+      });
+    return audioStarting;
+  }
+  async function sound(kind: CueEvent["kind"], speech?: string) {
     if (!activated()) return;
+    const request = ++soundRequest;
+    const ready = await ensureAudio();
+    if (!activated() || request !== soundRequest) return;
+    if (!ready) {
+      speakText(
+        speech ??
+          (selected() ? describeNode(graph(), selected()!.id) : "Empty graph."),
+      );
+      return;
+    }
     const node = selected();
     player.play(
       {
         kind,
-        pitchStep: node ? Math.round(10 - node.y / 80) : 4,
-        connections: node ? incidentEdges(graph(), node.id).length : 0,
-        voice: node?.voice ?? 0,
-        direction,
+        incoming: node ? connectionDegrees(graph(), node.id).incoming : 0,
+        outgoing: node ? connectionDegrees(graph(), node.id).outgoing : 0,
       },
       settings(),
       speech ?? (node ? describeNode(graph(), node.id) : "Empty graph."),
@@ -133,35 +235,18 @@ export default function App() {
     // Native dialog close restores its opener before we focus the edited node.
     // That intermediate focus must not overwrite the edit's selection.
     if (modal()) return;
-    const previous = selected();
     if (id !== state().selectedId) {
-      const next = findNode(graph(), id);
       setHistory((h) => ({ ...h, present: { ...h.present, selectedId: id } }));
-      const dx = next.x - (previous?.x ?? next.x),
-        dy = next.y - (previous?.y ?? next.y);
-      sound(
-        "navigate",
-        undefined,
-        Math.abs(dx) > Math.abs(dy)
-          ? dx > 0
-            ? "right"
-            : "left"
-          : dy > 0
-            ? "down"
-            : "up",
-      );
-    }
+      void sound("navigate");
+    } else if (focus) void sound("orient");
     if (focus) focusGraph();
   }
   function boundary(text: string) {
-    announce(text);
+    announce(text, false);
     sound("boundary", text);
   }
   function navigate(direction: Direction) {
-    if (!selected()) {
-      boundary("Empty graph. Press N to add a node.");
-      return;
-    }
+    if (!selected()) return boundary("The graph is empty.");
     const target = spatialNeighbor(graph(), selected()!.id, direction);
     if (target) selectNode(target.id);
     else
@@ -181,7 +266,7 @@ export default function App() {
   function apply(edit: Edit, text: string, keepDialog = false) {
     try {
       setHistory((h) => commit(h, editGraph(h.present, edit)));
-      announce(text);
+      announce(text, false);
       sound("edit", text);
       setError("");
       setFormError("");
@@ -200,7 +285,7 @@ export default function App() {
     setSourceId(null);
     setHistory(action === "undo" ? undo(history()) : redo(history()));
     const text = `${action === "undo" ? "Undid" : "Redid"} the last change.`;
-    announce(text);
+    announce(text, false);
     sound("edit", text);
     focusGraph();
   }
@@ -214,7 +299,7 @@ export default function App() {
     if (["rename", "delete", "connections"].includes(type) && !selected())
       return boundary("Select or add a node first.");
     setSourceId(null);
-    player.stop();
+    stopAudio();
     setFormError("");
     setLabel(type === "rename" ? selected()!.label : "");
     if (type === "connections") loadEdge(links()[0]?.id ?? "");
@@ -225,19 +310,11 @@ export default function App() {
     setModal(null);
     focusGraph();
   }
-  function openHelp() {
-    player.stop();
-    helpDialog.showModal();
-  }
-  function closeHelp() {
-    helpDialog.close();
-    focusGraph();
-  }
   function startConnection() {
     if (!selected()) return boundary("Add a node first.");
     setSourceId(selected()!.id);
     announce(
-      `Connecting from ${selected()!.label}. Arrow keys choose a target. Enter connects. Escape cancels.`,
+      `Connecting from ${selected()!.label}. Arrow keys select a target node. Enter connects. Escape cancels.`,
     );
     focusGraph();
   }
@@ -254,7 +331,7 @@ export default function App() {
             source,
             target: target.id,
             label: "",
-            directed: false,
+            directed: true,
           },
         },
         `Connected ${findNode(graph(), source).label} to ${target.label}.`,
@@ -268,7 +345,7 @@ export default function App() {
       .slice(0, 6)
       .map((e) => describeEdge(graph(), e, selected()!.id));
     const text = `${describeNode(graph(), selected()!.id)} ${names.join(". ")}${links().length > 6 ? ". Open connections for the full list." : ""}`;
-    announce(text);
+    announce(text, false);
     sound("orient", text);
   }
   function submit(event: SubmitEvent) {
@@ -339,44 +416,25 @@ export default function App() {
   }
   async function toggleAudio() {
     if (activated()) {
-      player.stop();
+      stopAudio();
       setActivated(false);
       announce("Audio disabled.");
       return;
     }
-    try {
-      await player.enable(settings().volume);
-      setActivated(true);
+    setActivated(true);
+    if (await ensureAudio()) {
       setError("");
       announce("Audio enabled.");
-    } catch (e) {
-      setError((e as Error).message);
     }
   }
   function updateSettings(patch: Partial<AudioSettings>) {
-    player.stop();
+    stopAudio();
     setSettings((s) => ({ ...s, ...patch }));
     if (patch.volume !== undefined) player.setVolume(patch.volume);
   }
   function chooseVariant(id: VariantId) {
     updateSettings({ variant: id });
     announce(`${design().name}.`);
-  }
-  function preview(kind: CueEvent["kind"]) {
-    if (!activated() || !settings().cues) return;
-    player.play(
-      {
-        kind,
-        pitchStep: previewValue() + 3,
-        connections: previewValue(),
-        voice: previewValue() % 4,
-        direction: "up",
-      },
-      settings(),
-      "",
-      true,
-    );
-    announce(`Preview: ${kind}.`);
   }
   function onCanvasKey(event: KeyboardEvent) {
     if (event.isComposing) return;
@@ -418,11 +476,11 @@ export default function App() {
           },
           `Moved ${node.label} ${direction}.`,
         );
-      } else if (!event.altKey) navigate(direction);
+      } else navigate(direction);
       return;
     }
     if (event.altKey) return;
-    if (/^[1-5]$/.test(event.key)) {
+    if (/^[1-2]$/.test(event.key)) {
       event.preventDefault();
       chooseVariant(designs[+event.key - 1].id);
       return;
@@ -477,22 +535,43 @@ export default function App() {
     }
   }
   function onAppKey(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing || modal()) return;
     if (
-      event.defaultPrevented ||
-      event.isComposing ||
-      modal() ||
-      helpDialog?.open
-    )
-      return;
-    if (event.key === "F6") {
+      event.target === instructions &&
+      (event.key === "Enter" || event.key === " ")
+    ) {
+      event.preventDefault();
+      readInstructions();
+    } else if (
+      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key) &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !(event.target as HTMLElement).closest(
+        "input,textarea,select,[contenteditable]",
+      )
+    ) {
+      event.preventDefault();
+      navigate(
+        (
+          {
+            ArrowUp: "up",
+            ArrowDown: "down",
+            ArrowLeft: "left",
+            ArrowRight: "right",
+          } as Record<string, Direction>
+        )[event.key],
+      );
+    } else if (event.key === "F6") {
       event.preventDefault();
       focusGraph();
+      void sound("orient");
     } else if (event.key === "F8") {
       event.preventDefault();
       void toggleAudio();
     } else if (event.key === "Escape") {
       event.preventDefault();
-      player.stop();
+      stopAudio();
       if (sourceId()) {
         setSourceId(null);
         announce("Connection cancelled.");
@@ -505,7 +584,7 @@ export default function App() {
       )
     ) {
       event.preventDefault();
-      openHelp();
+      focusInstructions();
     }
   }
   function download() {
@@ -527,7 +606,7 @@ export default function App() {
       if (file.size > 500_000)
         throw new Error("Choose a graph file smaller than 500 KB.");
       const imported = importGraph(await file.text());
-      player.stop();
+      stopAudio();
       setSourceId(null);
       setHistory((h) => commit(h, imported));
       setError("");
@@ -546,6 +625,7 @@ export default function App() {
         JSON.stringify({
           document: JSON.parse(exportGraph(state())),
           settings: settings(),
+          speechVersion: 1,
         }),
       );
       setSaved(true);
@@ -574,16 +654,27 @@ export default function App() {
     }
   });
   onMount(() => {
-    focusGraph();
+    instructions.focus();
+    const unlockAudio = () => {
+      if (!speechUnlocked) {
+        speechUnlocked = true;
+        if (document.activeElement === instructions) readInstructions();
+      }
+      if (activated()) void ensureAudio();
+    };
+    window.addEventListener("keydown", unlockAudio, true);
+    window.addEventListener("pointerdown", unlockAudio, true);
     const hide = () => {
       if (document.hidden) {
-        player.stop();
+        stopAudio();
         persist();
       }
     };
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", persist);
     onCleanup(() => {
+      window.removeEventListener("keydown", unlockAudio, true);
+      window.removeEventListener("pointerdown", unlockAudio, true);
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", persist);
     });
@@ -604,82 +695,108 @@ export default function App() {
     })[modal() ?? "add"];
 
   return (
-    <div class="app-shell" onKeyDown={onAppKey}>
-      <a
-        href="#graph"
-        class="skip-link"
-        onClick={(e) => {
-          e.preventDefault();
-          focusGraph();
-        }}
+    <div
+      class="app-shell"
+      onKeyDown={onAppKey}
+      onFocusIn={onAppFocus}
+      onChange={onAppChange}
+    >
+      <section
+        class="quick-instructions"
+        ref={instructions}
+        tabindex="0"
+        aria-labelledby="instructions-title"
+        aria-describedby="instruction-access instruction-list instruction-scope"
       >
-        Skip to graph
-      </a>
-      <header class="topbar">
-        <h1>Soundbranch</h1>
-        <div class="header-actions">
-          <button onClick={focusGraph}>
-            Graph <kbd>F6</kbd>
-          </button>
-          <button
-            class="primary"
-            onClick={() => void toggleAudio()}
-            aria-label={activated() ? "Disable audio" : "Enable audio"}
-            aria-keyshortcuts="F8"
-          >
-            {activated() ? "Disable audio" : "Enable audio"}{" "}
-            <kbd aria-hidden="true">F8</kbd>
-          </button>
-          <button onClick={openHelp}>
-            Keyboard help <kbd>?</kbd>
-          </button>
-        </div>
-      </header>
-      <main>
-        <div class="audio-designs" role="radiogroup" aria-label="Audio design">
-          <span class="control-label">Audio</span>
-          <For each={designs}>
-            {(d, i) => (
-              <label
-                class={`design-option ${settings().variant === d.id ? "active" : ""}`}
-              >
-                <input
-                  type="radio"
-                  name="design"
-                  value={d.id}
-                  checked={settings().variant === d.id}
-                  onChange={() => chooseVariant(d.id)}
-                />
-                <span>
-                  <kbd aria-hidden="true">{i() + 1}</kbd> {d.name}
-                </span>
-              </label>
-            )}
-          </For>
-        </div>
-        <div id="graph-keys" class="keyboard-strip">
-          <span>
-            <kbd>↑ ↓ ← →</kbd> move between nodes
-          </span>
-          <span>
-            <kbd>N</kbd> add
-          </span>
-          <span>
-            <kbd>Enter</kbd> rename
-          </span>
-          <span>
-            <kbd>C</kbd> connect
-          </span>
-          <span>
-            <kbd>L</kbd> connections
-          </span>
-          <span>
-            <kbd>Space</kbd> describe
-          </span>
-          <span>
-            <kbd>1–5</kbd> audio design
-          </span>
-        </div>
+        <h1 id="instructions-title">Quick instructions</h1>
+        <p class="instruction-intro" id="instruction-access">
+          Press Enter here to hear these instructions. Browser voice is on.
+        </p>
+        <ul id="instruction-list" class="instruction-list">
+          <li>
+            <kbd>Tab / Shift+Tab</kbd>: Next / previous control.
+          </li>
+          <li>
+            <kbd>Enter / Space</kbd>: Press a focused button.
+          </li>
+          <li>
+            <kbd>Arrow keys</kbd>: Select the nearest node in that direction.
+          </li>
+          <li>
+            <kbd>Click / tap canvas</kbd>: Select the closest node.
+          </li>
+          <li>
+            <kbd>F6</kbd>: Focus the selected node.
+          </li>
+          <li>
+            <kbd>N / Insert / Ctrl or Command+Enter</kbd>: Add a node.
+          </li>
+          <li>
+            <kbd>Enter / F2</kbd>: Rename.
+          </li>
+          <li>
+            <kbd>C → arrows → Enter</kbd>: Start a connection → choose target →
+            connect.
+          </li>
+          <li>
+            <kbd>L</kbd>: Connections: follow, label, change direction or
+            remove.
+          </li>
+          <li>
+            <kbd>Page Up / Page Down</kbd>: Previous / next node, including
+            disconnected nodes.
+          </li>
+          <li>
+            <kbd>Home / End</kbd>: First / last node.
+          </li>
+          <li>
+            <kbd>Space</kbd>: Describe the node and connections.
+          </li>
+          <li>
+            <kbd>Alt+arrows</kbd>: Move the node; Shift moves farther.
+          </li>
+          <li>
+            <kbd>Delete / Backspace</kbd>: Confirm node deletion.
+          </li>
+          <li>
+            <kbd>Ctrl or Command+Z</kbd>: Undo; Shift to redo.
+          </li>
+          <li>
+            <kbd>F8</kbd>: Toggle audio (on by default).
+          </li>
+          <li>
+            <kbd>1–2</kbd>: Choose a sound design.
+          </li>
+          <li>
+            <kbd>Escape</kbd>: Cancel or stop audio.
+          </li>
+          <li>
+            <kbd>?</kbd>: Reread instructions.
+          </li>
+        </ul>
+        <p class="instruction-note" id="instruction-scope">
+          Editing keys work on graph nodes. Arrows also work outside the graph.
+          Inputs and dialogs keep normal keys. Changes save automatically.
+        </p>
+        <button
+          class="primary"
+          onClick={() => {
+            focusGraph();
+            void sound("orient");
+          }}
+        >
+          Start editing
+        </button>
+      </section>
+      <main aria-label="Graph editor">
+        <input
+          type="file"
+          ref={fileInput}
+          accept=".json,application/json"
+          aria-label="Import graph JSON"
+          hidden
+          onChange={upload}
+        />
         <Show when={error()}>
           <div class="error-banner" role="alert">
             <span>{error()}</span>
@@ -688,239 +805,135 @@ export default function App() {
             </button>
           </div>
         </Show>
-        <div class="workspace-grid">
-          <section class="workspace" id="graph" aria-label="Graph editor">
-            <div class="workspace-toolbar">
-              <div class="toolbar-group">
-                <button
-                  class="primary"
-                  onClick={() => openModal("add")}
-                  aria-keyshortcuts="n Control+Enter Meta+Enter"
-                >
-                  Add node <kbd aria-hidden="true">N</kbd>
-                </button>
-                <button
-                  disabled={!selected()}
-                  onClick={startConnection}
-                  aria-keyshortcuts="c"
-                >
-                  Connect <kbd aria-hidden="true">C</kbd>
-                </button>
-                <button
-                  disabled={!selected()}
-                  onClick={() => openModal("connections")}
-                  aria-keyshortcuts="l"
-                >
-                  Connections <kbd aria-hidden="true">L</kbd>
-                </button>
-                <button
-                  disabled={!selected()}
-                  onClick={() => openModal("rename")}
-                >
-                  Rename
-                </button>
-                <button
-                  disabled={!selected()}
-                  onClick={() => openModal("delete")}
-                >
-                  Delete
-                </button>
-              </div>
-              <div class="toolbar-group">
-                <button
-                  disabled={!history().past.length}
-                  onClick={() => timeTravel("undo")}
-                  aria-label="Undo last edit"
-                >
-                  Undo
-                </button>
-                <button
-                  disabled={!history().future.length}
-                  onClick={() => timeTravel("redo")}
-                  aria-label="Redo last edit"
-                >
-                  Redo
-                </button>
-              </div>
-            </div>
-            <Show when={sourceId()}>
-              <div class="connection-mode" role="status">
-                Connecting from{" "}
-                <strong>{findNode(graph(), sourceId()!).label}</strong>. Choose
-                a target with the arrow keys, then Enter. Escape cancels.
-              </div>
-            </Show>
-            <GraphCanvas
-              graph={graph()}
-              selectedId={state().selectedId}
-              connectingFrom={sourceId()}
-              zoom={zoom()}
-              onSelect={selectNode}
-              onKeyDown={onCanvasKey}
-              bind={(value) => (canvas = value)}
-            />
-            <div class="graph-footer">
-              <span>
-                {graph().nodes.length} nodes · {graph().edges.length}{" "}
-                connections
-              </span>
-              <div class="zoom-controls">
-                <button
-                  aria-label="Zoom out graph"
-                  disabled={zoom() <= 0.5}
-                  onClick={() => setZoom((z) => Math.max(0.5, z - 0.1))}
-                >
-                  −
-                </button>
-                <output aria-live="off">{Math.round(zoom() * 100)}%</output>
-                <button
-                  aria-label="Zoom in graph"
-                  disabled={zoom() >= 1.8}
-                  onClick={() => setZoom((z) => Math.min(1.8, z + 0.1))}
-                >
-                  +
-                </button>
-              </div>
-              <span class="save-label">
-                {saved() ? "Saved locally" : "Unsaved"}
-              </span>
-            </div>
-            <div class="selected-context">
-              <span>
-                {selected()
-                  ? describeNode(graph(), selected()!.id)
-                  : "No nodes. Press N to add one."}
-              </span>
-              <button disabled={!selected()} onClick={describeSelection}>
-                Describe node <kbd>Space</kbd>
+        <section class="workspace" id="graph" aria-label="Graph workspace">
+          <div class="workspace-toolbar">
+            <button
+              class="primary"
+              onClick={() => openModal("add")}
+              aria-keyshortcuts="n Control+Enter Meta+Enter"
+            >
+              Add node
+            </button>
+            <div class="toolbar-group">
+              <button
+                disabled={!history().past.length}
+                onClick={() => timeTravel("undo")}
+                aria-label="Undo last edit"
+              >
+                Undo
+              </button>
+              <button
+                disabled={!history().future.length}
+                onClick={() => timeTravel("redo")}
+                aria-label="Redo last edit"
+              >
+                Redo
               </button>
             </div>
-            <div class="file-actions">
-              <button onClick={() => openModal("new")}>New graph</button>
-              <button onClick={() => openModal("example")}>Example</button>
-              <span />
-              <button onClick={() => fileInput.click()}>Import JSON</button>
-              <button onClick={download}>Export JSON</button>
-              <input
-                type="file"
-                ref={fileInput}
-                accept=".json,application/json"
-                aria-label="Import graph JSON"
-                hidden
-                onChange={upload}
-              />
+          </div>
+          <div
+            class="selected-context"
+            role="region"
+            aria-label="Selected node"
+          >
+            <div>
+              <span class="selection-label">Selected node</span>
+              <strong>{selected()?.label ?? "None"}</strong>
             </div>
-          </section>
-          <aside class="audio-panel" aria-labelledby="audio-title">
-            <h2 id="audio-title">Audio settings</h2>
-            <div class="setting-row">
-              <label for="cues">Non-speech cues</label>
-              <input
-                id="cues"
-                type="checkbox"
-                role="switch"
-                checked={settings().cues}
-                onChange={(e) =>
-                  updateSettings({ cues: e.currentTarget.checked })
-                }
-              />
+            <div class="toolbar-group">
+              <button
+                disabled={!selected()}
+                onClick={() => openModal("rename")}
+              >
+                Rename
+              </button>
+              <button
+                disabled={!selected()}
+                onClick={startConnection}
+                aria-keyshortcuts="c"
+              >
+                Connect
+              </button>
+              <button
+                disabled={!selected()}
+                onClick={() => openModal("connections")}
+              >
+                Connections
+              </button>
+              <button disabled={!selected()} onClick={describeSelection}>
+                Describe node
+              </button>
+              <button
+                disabled={!selected()}
+                onClick={() => openModal("delete")}
+              >
+                Delete node
+              </button>
             </div>
-            <label class="range-setting" for="volume">
-              Volume <span aria-hidden="true">{settings().volume}%</span>
-              <input
-                id="volume"
-                type="range"
-                min="0"
-                max="100"
-                value={settings().volume}
-                onInput={(e) =>
-                  updateSettings({ volume: +e.currentTarget.value })
-                }
-              />
-            </label>
-            <label class="range-setting" for="delay">
-              Cue delay <span aria-hidden="true">{settings().delay} ms</span>
-              <input
-                id="delay"
-                type="range"
-                min="0"
-                max="1000"
-                step="50"
-                value={settings().delay}
-                onInput={(e) =>
-                  updateSettings({ delay: +e.currentTarget.value })
-                }
-              />
-            </label>
-            <div class="setting-row">
-              <label for="voice">Browser voice</label>
-              <input
-                id="voice"
-                type="checkbox"
-                role="switch"
-                disabled={!speechSupported}
-                checked={settings().voice}
-                onChange={(e) =>
-                  updateSettings({ voice: e.currentTarget.checked })
-                }
-              />
-            </div>
-            <p class="control-note">
-              {speechSupported
-                ? "Keep browser voice off when using a screen reader."
-                : "Browser speech is unavailable."}
-            </p>
-            <button
-              class="stop-audio"
-              onClick={() => {
-                player.stop();
-                announce("Audio stopped.");
-              }}
-            >
-              Stop audio now <kbd>Esc</kbd>
-            </button>
-            <div class="cue-guide">
-              <h3>{design().name}</h3>
-              <p>{design().guide}</p>
-              <label for="preview">
-                Preview value{" "}
-                <select
-                  id="preview"
-                  value={previewValue()}
-                  onChange={(e) => setPreviewValue(+e.currentTarget.value)}
-                >
-                  <For each={[0, 1, 2, 3, 4, 5]}>
-                    {(n) => <option value={n}>{n}</option>}
-                  </For>
-                </select>
-              </label>
-              <div class="cue-previews">
-                <For each={["orient", "navigate", "boundary", "edit"] as const}>
-                  {(kind) => (
-                    <button
-                      disabled={!activated() || !settings().cues}
-                      onClick={() => preview(kind)}
-                    >
-                      {
-                        {
-                          orient: "Position",
-                          navigate: "Movement",
-                          boundary: "Boundary",
-                          edit: "Edit",
-                        }[kind]
-                      }
-                    </button>
-                  )}
-                </For>
-              </div>
-              <p class="control-note">
-                {activated()
-                  ? "Cue delay cannot detect external screen-reader speech."
-                  : "F8 enables audio."}
+          </div>
+          <Show when={sourceId()}>
+            <div class="connection-mode">
+              <p role="status">
+                Connecting from{" "}
+                <strong>{findNode(graph(), sourceId()!).label}</strong>. Target:{" "}
+                <strong>{selected()?.label}</strong>. Select a target node, then
+                confirm.
               </p>
+              <div class="toolbar-group">
+                <button onClick={finishConnection}>Connect nodes</button>
+                <button
+                  onClick={() => {
+                    setSourceId(null);
+                    announce("Connection cancelled.");
+                    focusGraph();
+                  }}
+                >
+                  Cancel connection
+                </button>
+              </div>
             </div>
-          </aside>
-        </div>
+          </Show>
+          <GraphCanvas
+            graph={graph()}
+            selectedId={state().selectedId}
+            connectingFrom={sourceId()}
+            onSelect={selectNode}
+            zoom={zoom()}
+            onKeyDown={onCanvasKey}
+            bind={(value) => (canvas = value)}
+          />
+          <div class="graph-footer">
+            <span>
+              {graph().nodes.length} nodes · {graph().edges.length} connections
+            </span>
+            <div class="zoom-controls">
+              <button
+                aria-label="Zoom out graph"
+                disabled={zoom() <= 0.5}
+                onClick={() => setZoom((z) => Math.max(0.5, z - 0.1))}
+              >
+                −
+              </button>
+              <output>{Math.round(zoom() * 100)}%</output>
+              <button
+                aria-label="Zoom in graph"
+                disabled={zoom() >= 1.8}
+                onClick={() => setZoom((z) => Math.min(1.8, z + 0.1))}
+              >
+                +
+              </button>
+            </div>
+            <span class="save-label">
+              {saved() ? "Saved locally" : "Unsaved"}
+            </span>
+          </div>
+        </section>
+        <section class="file-actions" aria-label="Graph files">
+          <button onClick={() => openModal("new")}>New graph</button>
+          <button onClick={() => openModal("example")}>Example</button>
+          <button onClick={() => fileInput.click()}>Import JSON</button>
+          <button onClick={download}>Export JSON</button>
+        </section>
         <p
           class="status-bar"
           role="status"
@@ -931,67 +944,91 @@ export default function App() {
           {message()}
         </p>
       </main>
-      <dialog
-        ref={helpDialog}
-        aria-labelledby="help-title"
-        onCancel={(e) => {
-          e.preventDefault();
-          closeHelp();
-        }}
-      >
-        <h2 id="help-title">Keyboard commands</h2>
-        <p>
-          Commands below apply while a graph node is focused. Arrow keys use
-          visual position, independently of connections. With a screen reader,
-          use focus or interaction mode for these keys.
+      <section class="audio-settings" aria-labelledby="audio-title">
+        <h2 id="audio-title">Audio settings</h2>
+        <label class="select-setting" for="audio-design">
+          Sound design
+          <select
+            id="audio-design"
+            value={settings().variant}
+            onChange={(e) => chooseVariant(e.currentTarget.value as VariantId)}
+          >
+            <For each={designs}>
+              {(d) => <option value={d.id}>{d.name}</option>}
+            </For>
+          </select>
+        </label>
+        <p class="control-note">
+          {design().guide} Directed connections only; undirected counts are read
+          aloud.
         </p>
-        <dl class="shortcut-list">
-          <dt>↑ / ↓ / ← / →</dt>
-          <dd>
-            Nearest node in that direction. Up/Down stays in the same column
-            when possible.
-          </dd>
-          <dt>Page Up / Page Down</dt>
-          <dd>
-            Previous / next node in the complete node list, including
-            disconnected nodes.
-          </dd>
-          <dt>Home / End</dt>
-          <dd>First / last node.</dd>
-          <dt>N or Ctrl/⌘ Enter</dt>
-          <dd>Add an independent node.</dd>
-          <dt>Enter / F2</dt>
-          <dd>Rename; in connection mode, connect to the selected node.</dd>
-          <dt>C</dt>
-          <dd>
-            Start a connection. Navigate to any target; Enter creates the edge.
-            Cycles and self-connections are valid.
-          </dd>
-          <dt>L</dt>
-          <dd>Review, follow, edit or remove incident connections.</dd>
-          <dt>Alt + arrows</dt>
-          <dd>Move the node on the canvas. Add Shift for a larger step.</dd>
-          <dt>Delete / Backspace</dt>
-          <dd>
-            Delete only this node and its incident edges, with confirmation.
-          </dd>
-          <dt>Ctrl/⌘ Z / Shift Z</dt>
-          <dd>Undo / redo.</dd>
-          <dt>Space</dt>
-          <dd>Describe the selected node and its connections.</dd>
-          <dt>1–5</dt>
-          <dd>Switch audio design without leaving the graph.</dd>
-          <dt>Tab / Shift Tab</dt>
-          <dd>Move to controls and back. Text fields retain normal typing.</dd>
-          <dt>F6 / F8</dt>
-          <dd>Focus the graph / toggle audio.</dd>
-          <dt>Escape / ?</dt>
-          <dd>Cancel, stop audio and return to graph / open this help.</dd>
-        </dl>
-        <button class="primary" onClick={closeHelp}>
-          Close help
-        </button>
-      </dialog>
+        <div class="setting-row">
+          <label for="cues">Non-speech cues</label>
+          <input
+            id="cues"
+            type="checkbox"
+            role="switch"
+            checked={settings().cues}
+            onChange={(e) => updateSettings({ cues: e.currentTarget.checked })}
+          />
+        </div>
+        <label class="range-setting" for="volume">
+          Volume <span aria-hidden="true">{settings().volume}%</span>
+          <input
+            id="volume"
+            type="range"
+            min="0"
+            max="100"
+            value={settings().volume}
+            onInput={(e) => updateSettings({ volume: +e.currentTarget.value })}
+          />
+        </label>
+        <label class="range-setting" for="delay">
+          Cue delay <span aria-hidden="true">{settings().delay} ms</span>
+          <input
+            id="delay"
+            type="range"
+            min="0"
+            max="1000"
+            step="50"
+            value={settings().delay}
+            onInput={(e) => updateSettings({ delay: +e.currentTarget.value })}
+          />
+        </label>
+        <div class="setting-row">
+          <label for="voice">Browser voice</label>
+          <input
+            id="voice"
+            type="checkbox"
+            role="switch"
+            disabled={!speechSupported}
+            checked={settings().voice}
+            onChange={(e) => updateSettings({ voice: e.currentTarget.checked })}
+          />
+        </div>
+        <p class="control-note">
+          {speechSupported
+            ? "Reads instructions, controls, nodes and results aloud."
+            : "Browser speech is unavailable."}
+        </p>
+        <div class="audio-actions">
+          <button
+            onClick={() => void toggleAudio()}
+            aria-keyshortcuts="F8"
+            aria-pressed={activated()}
+          >
+            {activated() ? "Disable audio" : "Enable audio"}
+          </button>
+          <button
+            onClick={() => {
+              stopAudio();
+              announce("Audio stopped.");
+            }}
+          >
+            Stop audio now
+          </button>
+        </div>
+      </section>
       <dialog
         ref={editDialog}
         aria-labelledby="dialog-title"

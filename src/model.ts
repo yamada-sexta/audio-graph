@@ -35,6 +35,19 @@ export function findNode(graph: Graph, id: string): GraphNode {
 export function incidentEdges(graph: Graph, id: string): GraphEdge[] {
   return graph.edges.filter((edge) => edge.source === id || edge.target === id);
 }
+export function connectionDegrees(graph: Graph, id: string) {
+  let incoming = 0,
+    outgoing = 0,
+    undirected = 0;
+  for (const edge of incidentEdges(graph, id)) {
+    if (!edge.directed) undirected++;
+    else {
+      if (edge.target === id) incoming++;
+      if (edge.source === id) outgoing++;
+    }
+  }
+  return { incoming, outgoing, undirected };
+}
 export function neighbors(graph: Graph, id: string): GraphNode[] {
   const ids = new Set(
     incidentEdges(graph, id).map((edge) =>
@@ -46,7 +59,8 @@ export function neighbors(graph: Graph, id: string): GraphNode[] {
 export function describeNode(graph: Graph, id: string): string {
   const node = findNode(graph, id);
   const connections = incidentEdges(graph, id);
-  return `${node.label}. Node ${graph.nodes.findIndex((n) => n.id === id) + 1} of ${graph.nodes.length}. ${connections.length} ${connections.length === 1 ? "connection" : "connections"}.`;
+  const degrees = connectionDegrees(graph, id);
+  return `${node.label}. Node ${graph.nodes.findIndex((n) => n.id === id) + 1} of ${graph.nodes.length}. ${connections.length} ${connections.length === 1 ? "connection" : "connections"}. ${degrees.incoming} incoming, ${degrees.outgoing} outgoing, ${degrees.undirected} undirected.`;
 }
 export function describeEdge(
   graph: Graph,

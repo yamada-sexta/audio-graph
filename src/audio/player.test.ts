@@ -3,9 +3,8 @@ import { AudioPlayer } from "./player";
 import { defaultSettings, type CueEvent } from "./designs";
 const event: CueEvent = {
   kind: "navigate",
-  pitchStep: 1,
-  connections: 2,
-  voice: 0,
+  incoming: 1,
+  outgoing: 2,
 };
 let started: number;
 let stopped: number;
@@ -61,9 +60,9 @@ describe("playback scheduling", () => {
     const player = new AudioPlayer(vi.fn());
     await player.enable(25);
     player.play(event, defaultSettings);
-    player.play({ ...event, pitchStep: 2 }, defaultSettings);
+    player.play({ ...event, incoming: 2 }, defaultSettings);
     vi.runAllTimers();
-    expect(started).toBe(1);
+    expect(started).toBe(2);
   });
   it("cancels pending cues and running oscillators", async () => {
     const player = new AudioPlayer(vi.fn());
@@ -109,6 +108,28 @@ describe("playback scheduling", () => {
     player.stop();
     vi.runAllTimers();
     expect(speak).not.toHaveBeenCalled();
+  });
+  it("speaks focused controls without requiring Web Audio", () => {
+    const speak = vi.fn(),
+      cancel = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel });
+    vi.stubGlobal(
+      "SpeechSynthesisUtterance",
+      class {
+        constructor(public text: string) {}
+      },
+    );
+    const player = new AudioPlayer(vi.fn());
+    player.speak("Add node. Button.");
+    player.speak("Rename. Button.");
+    expect(speak.mock.calls.map(([utterance]) => utterance.text)).toEqual([
+      "Add node. Button.",
+      "Rename. Button.",
+    ]);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(started).toBe(0);
+    player.stop();
+    expect(cancel).toHaveBeenCalledTimes(2);
   });
   it("reports unsupported Web Audio without crashing the editor", async () => {
     vi.stubGlobal("AudioContext", undefined);

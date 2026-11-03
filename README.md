@@ -11,11 +11,11 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:3000. The selected node receives focus immediately. Press an arrow key to move, **N** to add a node, or **?** for keyboard help. **New graph** starts empty; **Example** restores the sample. Both are undoable.
+Open http://localhost:3000. Quick instructions receive focus first. Press **F6** or **Start editing** to focus the selected node, **N** to add a node, or **?** to return to the instructions. **New graph** starts empty; **Example** restores the sample. Both are undoable.
 
 ## Keyboard controls
 
-Graph commands apply while a node or the empty canvas is focused. Native text fields retain normal typing and undo behavior. With a screen reader, use focus or interaction mode to send these keys to the editor.
+Editing commands apply while a node or the empty canvas is focused. Arrow keys also select nodes while other buttons or the instructions are focused. Native text fields retain normal typing and undo behavior. With a screen reader, use focus or interaction mode to send these keys to the editor.
 
 | Key                                 | Action                                                                                                     |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -35,9 +35,9 @@ Graph commands apply while a node or the empty canvas is focused. Native text fi
 | F6                                  | Return focus to the selected graph node from other controls.                                               |
 | F8                                  | Enable / disable audio.                                                                                    |
 | Escape                              | Close dialogs or cancel connection mode; otherwise stop audio and return to the graph.                     |
-| ?                                   | Open keyboard help outside text fields.                                                                    |
+| ?                                   | Focus the opening instructions outside text fields.                                                        |
 
-Arrow navigation follows canvas position independently of connectivity. **L → Go to connected node** follows a specific edge. The full node list remains reachable with Page Up/Down even when no node lies in an arrow direction. Native modal dialogs contain focus and return it to the selected node on closing. Labels, connection counts, directionality and operation results have text equivalents.
+Clicking or tapping empty canvas space selects the nearest node, including after zooming or scrolling. Arrow navigation follows canvas position independently of connectivity. **L → Go to connected node** follows a specific edge. The full node list remains reachable with Page Up/Down even when no node lies in an arrow direction. Native modal dialogs contain focus and return it to the selected node on closing. Labels, connection counts, directionality and operation results have text equivalents.
 
 ## Graph data and editing
 
@@ -47,7 +47,7 @@ The model stores independent `nodes` and `edges` arrays. It supports cycles, mul
 
 ## Audio designs
 
-Press **F8** or **Enable audio** after each page load. Audio does not start automatically. Select a radio control or press **1–5** in the graph.
+Audio is enabled by default. The first keypress or pointer interaction starts playback, as required by browser audio restrictions. **F8** or the audio button toggles it. Choose a sound design in Audio settings or press **1–5** in the graph.
 
 | Design            | Mapping                                                                                                                                                                 |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -60,14 +60,14 @@ Press **F8** or **Enable audio** after each page load. Audio does not start auto
 All designs share boundary and edit-confirmation sounds. Web Audio synthesizes the cues; there are no downloaded audio assets. These mappings are research candidates, not validated accessibility findings.
 
 - **Non-speech cues** toggles synthesized feedback independently of text information.
-- **Volume** starts at 25%. **Cue delay** starts at 150 ms and ranges from 0–1,000 ms. Previews bypass the delay.
+- **Volume** starts at 25%. **Cue delay** starts at 150 ms and ranges from 0–1,000 ms.
 - **Browser voice** is off by default. Leave it off with a screen reader to avoid duplicate speech. It uses browser/OS speech and separate system volume; some platform voices may use remote services.
 - **Stop audio now** cancels queued cues, tones and app speech. Disable audio for lasting silence.
 - Rapid navigation replaces stale playback. Changing settings and hiding the page stop playback. External screen-reader speech cannot be detected or synchronized; adjust delay as needed.
 
 ## Saving and files
 
-The graph, selection and audio preferences autosave to local storage under `soundbranch.graph.v2`. Audio activation does not persist. Undo/redo retains 50 edits in memory and does not survive reloads.
+The graph, selection and audio preferences autosave to local storage under `soundbranch.graph.v2`. Audio starts enabled on each page load. Undo/redo retains 50 edits in memory and does not survive reloads.
 
 **Export JSON** downloads a portable version 2 graph. **Import JSON** validates the file before replacing the graph; import is undoable and keeps audio preferences. Invalid files leave the graph unchanged. Limits are 200 nodes, 1,000 edges, 160 characters per label, coordinates between −20,000 and 20,000, and 500 KB per imported file.
 
@@ -116,14 +116,14 @@ pnpm test:e2e
 pnpm exec prettier --check .
 ```
 
-Playwright builds and serves the production bundle on port 4173. Unit tests cover arbitrary graph topology, spatial navigation, editing, history, validation, migration, audio mappings and cancellation. `tests/keyboard.spec.ts` performs its interactions exclusively through keyboard events, with no clicks, scripted focus or field filling. Browser coverage also checks file round trips, legacy saves, audio activation, desktop/mobile layouts and axe accessibility checks.
+Playwright builds and serves the production bundle on port 4173. Unit tests cover arbitrary graph topology, spatial navigation, editing, history, validation, migration, audio mappings and cancellation. `tests/keyboard.spec.ts` performs its interactions exclusively through keyboard events, with no clicks, scripted focus or field filling. Browser coverage also checks file round trips, legacy saves, audio on the first keypress, nearest-node clicks and taps after zoom and scroll, desktop/mobile layouts, arrow navigation outside the canvas, first-focus instructions, native input keys and axe accessibility checks.
 
 Automated checks do not establish screen-reader compatibility or audio intelligibility. Manual NVDA/Chrome and VoiceOver/Safari testing remains necessary and has not been performed in this environment.
 
 ## Code
 
 - `src/model.ts`: graph state, mutations, spatial navigation, history and file validation/migration.
-- `src/components/GraphCanvas.tsx`: native node buttons, SVG edges, focus and scrolling.
+- `src/components/GraphCanvas.tsx`: native node buttons, SVG edges, nearest-node pointer selection, focus and scrolling.
 - `src/audio/designs.ts`: five cue mappings and settings.
 - `src/audio/player.ts`: synthesis, activation, cancellation and optional speech.
 - `src/App.tsx`: keyboard commands, dialogs, controls and local persistence.

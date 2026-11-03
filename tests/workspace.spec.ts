@@ -1,4 +1,9 @@
+import { mockSpeech, spokenTexts } from "./speech";
 import { expect, test } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await mockSpeech(page);
+});
 import AxeBuilder from "@axe-core/playwright";
 
 const graphFile = {
@@ -94,6 +99,7 @@ test("legacy saved data migrates into independent nodes and edges", async ({
     ),
   );
   await page.goto("/");
+  await page.keyboard.press("F6");
   await expect(
     page.getByRole("button", { name: "Second idea", exact: true }),
   ).toBeFocused();
@@ -110,34 +116,172 @@ test("legacy saved data migrates into independent nodes and edges", async ({
   ).toBe(true);
 });
 
-test("audio activates and previews every design without browser errors", async ({
+test("audio plays on the first keypress by default and changes every design", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
-  await page.getByRole("button", { name: "Enable audio", exact: true }).click();
+  await page.addInitScript(() => {
+    const audioWindow = window as typeof window & { playedTones: number };
+    audioWindow.playedTones = 0;
+    const createOscillator = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      const oscillator = createOscillator.call(this);
+      const start = oscillator.start.bind(oscillator);
+      oscillator.start = (when) => {
+        audioWindow.playedTones++;
+        start(when);
+      };
+      return oscillator;
+    };
+  });
+  await page.reload();
   await expect(
     page.getByRole("button", { name: "Disable audio", exact: true }),
   ).toBeVisible();
-  for (const radio of await page.getByRole("radio").all()) {
-    await radio.check();
-    for (const name of ["Position", "Movement", "Boundary", "Edit"]) {
-      await page.getByRole("button", { name, exact: true }).click();
-      await expect(
-        page.getByRole("status", { name: "Editor status" }),
-      ).toContainText("Preview:");
-    }
+  await page.keyboard.press("ArrowLeft");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as typeof window & { playedTones: number }).playedTones,
+      ),
+    )
+    .toBeGreaterThan(0);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("F6");
+  await expect(
+    page.getByRole("button", { name: "Disable audio", exact: true }),
+  ).toBeVisible();
+  const design = page.getByRole("combobox", { name: "Sound design" });
+  for (const value of ["pitch", "rhythm"]) {
+    await design.selectOption(value);
+    await expect(design).toHaveValue(value);
+    await page.keyboard.press("F6");
+    await page.keyboard.press("Space");
+    await expect(
+      page.getByRole("status", { name: "Editor status" }),
+    ).toContainText("Neighborhood gathering");
   }
   await page.getByRole("switch", { name: "Non-speech cues" }).uncheck();
+  await page.getByRole("button", { name: "Stop audio now" }).click();
   await expect(
-    page.getByRole("button", { name: "Position", exact: true }),
-  ).toBeDisabled();
+    page.getByRole("status", { name: "Editor status" }),
+  ).toContainText("Audio stopped.");
   expect(errors).toEqual([]);
+});
+
+test("browser TTS reads instructions, controls, nodes, dialogs and results", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("switch", { name: "Browser voice" }),
+  ).toBeChecked();
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toContain("Quick instructions");
+  await page.keyboard.press("Tab");
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toContain("Start editing");
+  await page.keyboard.press("F6");
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toContain("incoming");
+  await page.keyboard.press("n");
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toContain("Add node");
+  await page.getByLabel("Node label", { exact: true }).fill("Spoken idea");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toContain("Added Spoken idea");
+  await page.keyboard.press("?");
+  await expect
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toContain("Quick instructions");
+  await page.getByRole("switch", { name: "Browser voice" }).uncheck();
+  const before = (await spokenTexts(page)).length;
+  await page.keyboard.press("F6");
+  await page.keyboard.press("PageUp");
+  await page.waitForTimeout(1000);
+  expect((await spokenTexts(page)).length).toBe(before);
+});
+
+test("native inputs retain arrow keys and connection buttons work on the graph", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const volume = page.getByRole("slider", { name: "Volume", exact: true });
+  await volume.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(volume).toHaveValue("26");
+  await expect(volume).toBeFocused();
+  const design = page.getByRole("combobox", { name: "Sound design" });
+  await design.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(design).toBeFocused();
+  await expect(design).toHaveValue("rhythm");
+  await page.getByRole("button", { name: "Rename", exact: true }).click();
+  const label = page.getByRole("textbox", { name: "Node label", exact: true });
+  await page.keyboard.press("ArrowLeft");
+  await expect(label).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Community table", exact: true })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Selected node" }),
+  ).toContainText("Community table");
+  await page
+    .getByRole("button", { name: "Connect nodes", exact: true })
+    .click();
+  await expect(
+    page.getByRole("status", { name: "Editor status" }),
+  ).toContainText("Connected");
+});
+
+test.describe("Nearest node selection", () => {
+  test.use({ hasTouch: true });
+  test("clicking or tapping empty canvas selects the nearest node after zoom and scroll", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const canvas = page.getByRole("group", { name: "Graph canvas" });
+    const stories = page.getByRole("button", {
+      name: "Share stories",
+      exact: true,
+    });
+    await canvas.scrollIntoViewIfNeeded();
+    const box = (await stories.boundingBox())!;
+    await page.mouse.click(box.x + box.width + 20, box.y + box.height / 2);
+    await expect(stories).toHaveAttribute("aria-pressed", "true");
+    await expect(stories).toBeFocused();
+    await page.getByRole("button", { name: "Zoom in graph" }).click();
+    await page.getByRole("button", { name: "Zoom in graph" }).click();
+    await canvas.evaluate((element) => element.scrollTo(250, 120));
+    const mural = page.getByRole("button", {
+      name: "Community mural",
+      exact: true,
+    });
+    await canvas.scrollIntoViewIfNeeded();
+    const zoomedBox = (await mural.boundingBox())!;
+    await page.touchscreen.tap(
+      zoomedBox.x - 18,
+      zoomedBox.y + zoomedBox.height / 2,
+    );
+    await expect(mural).toHaveAttribute("aria-pressed", "true");
+    await expect(mural).toBeFocused();
+  });
 });
 
 test("desktop, narrow layout and modal accessibility", async ({ page }) => {
   await page.goto("/");
+  await page.keyboard.press("F6");
   await expect(
     page.getByRole("button", { name: "Neighborhood gathering", exact: true }),
   ).toBeFocused();

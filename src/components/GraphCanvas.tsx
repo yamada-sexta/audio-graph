@@ -6,7 +6,12 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { incidentEdges, type Graph, type GraphEdge } from "../model";
+import {
+  connectionDegrees,
+  incidentEdges,
+  type Graph,
+  type GraphEdge,
+} from "../model";
 
 export interface GraphCanvasHandle {
   focus: () => void;
@@ -96,6 +101,24 @@ export function GraphCanvas(props: {
           : 0;
     viewport.scrollBy({ left, top, behavior: "instant" });
   }
+  function selectNearest(event: MouseEvent) {
+    if ((event.target as Element).closest("button")) return;
+    let nearestId: string | undefined;
+    let nearestDistance = Infinity;
+    for (const [id, element] of refs) {
+      const box = element.getBoundingClientRect();
+      const distance = Math.hypot(
+        event.clientX - (box.left + box.width / 2),
+        event.clientY - (box.top + box.height / 2),
+      );
+      if (distance < nearestDistance) {
+        nearestId = id;
+        nearestDistance = distance;
+      }
+    }
+    if (nearestId) props.onSelect(nearestId);
+    else focus();
+  }
   function focus() {
     (refs.get(props.selectedId) ?? viewport).focus({ preventScroll: true });
     reveal();
@@ -117,6 +140,7 @@ export function GraphCanvas(props: {
     let element!: HTMLButtonElement;
     const node = () => props.graph.nodes.find((n) => n.id === propsNode.id)!;
     const count = () => incidentEdges(props.graph, propsNode.id).length;
+    const degrees = () => connectionDegrees(props.graph, propsNode.id);
     onMount(() => {
       refs.set(propsNode.id, element);
     });
@@ -135,7 +159,7 @@ export function GraphCanvas(props: {
         tabindex={props.selectedId === node().id ? 0 : -1}
         aria-label={node().label}
         aria-pressed={props.selectedId === node().id}
-        aria-description={`${count()} connections. Arrow keys move spatially. Enter renames. C connects. Space describes this node.`}
+        aria-description={`${count()} connections. ${degrees().incoming} incoming, ${degrees().outgoing} outgoing, ${degrees().undirected} undirected.`}
         onClick={() => props.onSelect(node().id)}
         onFocus={() => {
           if (props.selectedId !== node().id) props.onSelect(node().id, false);
@@ -143,7 +167,8 @@ export function GraphCanvas(props: {
       >
         <span class="node-label">{node().label}</span>
         <span class="node-count" aria-hidden="true">
-          {count()} links
+          {degrees().incoming} in · {degrees().outgoing} out ·{" "}
+          {degrees().undirected} undirected
         </span>
       </button>
     );
@@ -154,20 +179,13 @@ export function GraphCanvas(props: {
       class="graph-viewport"
       role="group"
       aria-label="Graph canvas"
-      aria-describedby="graph-keys"
       tabindex={props.graph.nodes.length ? -1 : 0}
       onKeyDown={props.onKeyDown}
-      onPointerDown={(event) => {
-        if (!(event.target as HTMLElement).closest("button")) focus();
-      }}
+      onClick={selectNearest}
     >
       <Show
         when={props.graph.nodes.length}
-        fallback={
-          <div class="empty-graph">
-            No nodes. Press <kbd>N</kbd> to add one.
-          </div>
-        }
+        fallback={<div class="empty-graph">No nodes yet.</div>}
       >
         <div
           class="graph-surface"
