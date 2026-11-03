@@ -116,7 +116,7 @@ test("legacy saved data migrates into independent nodes and edges", async ({
   ).toBe(true);
 });
 
-test("audio plays on the first keypress by default and changes every design", async ({
+test("audio starts off, F8 enables it, and every design plays", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -140,6 +140,19 @@ test("audio plays on the first keypress by default and changes every design", as
   await expect(
     page.getByRole("switch", { name: "Browser voice" }),
   ).not.toBeChecked();
+  await page.keyboard.press("F6");
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForTimeout(500);
+  expect(
+    await page.evaluate(
+      () => (window as typeof window & { playedTones: number }).playedTones,
+    ),
+  ).toBe(0);
+  await page.keyboard.press("F8");
+  await expect(page.getByRole("status", { name: "Editor status" })).toHaveText(
+    "Audio enabled.",
+  );
+  await page.keyboard.press("F6");
   await page.keyboard.press("ArrowLeft");
   await expect
     .poll(() =>
@@ -185,6 +198,7 @@ test("arrow navigation plays one position tone for the newly focused node", asyn
     page.evaluate(
       () => (window as typeof window & { playedTones: number }).playedTones,
     );
+  await page.keyboard.press("F8");
   await page.keyboard.press("F6");
   await page.waitForTimeout(500);
   expect(await played()).toBe(0);
@@ -212,13 +226,18 @@ test("browser TTS reads instructions, controls, nodes, dialogs and results", asy
   await expect(page.locator(".graph-node:focus")).toHaveCount(1);
   await page.waitForTimeout(500);
   expect(await spokenTexts(page)).toEqual([]);
+  // Audio starts off on each load, so even with browser voice on nothing is
+  // spoken until F8 enables it.
   await enableBrowserSpeech(page);
+  await page.waitForTimeout(500);
+  expect(await spokenTexts(page)).toEqual([]);
+  await page.keyboard.press("F8");
   await expect
-    .poll(async () => (await spokenTexts(page)).length)
-    .toBeGreaterThan(0);
+    .poll(async () => (await spokenTexts(page)).at(-1))
+    .toBe("Audio enabled.");
   await page.keyboard.press("F8");
   await expect(page.getByRole("status", { name: "Editor status" })).toHaveText(
-    "Audio off. Press F8 to turn it on.",
+    "Audio disabled. Press F8 to enable it.",
   );
   const mutedCount = (await spokenTexts(page)).length;
   await page.keyboard.press("F6");
@@ -228,17 +247,20 @@ test("browser TTS reads instructions, controls, nodes, dialogs and results", asy
   await page.keyboard.press("F8");
   await expect
     .poll(async () => (await spokenTexts(page)).at(-1))
-    .toBe("Audio on.");
-  await page.reload();
-  await page.keyboard.press("Enter");
+    .toBe("Audio enabled.");
+  await page.getByRole("region", { name: "Quick instructions" }).focus();
   await expect
     .poll(async () => (await spokenTexts(page)).at(-1))
     .toContain("Quick instructions");
-  expect(
-    (await spokenTexts(page)).filter((text) =>
-      text.includes("Quick instructions"),
-    ),
-  ).toHaveLength(2);
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(
+      async () =>
+        (await spokenTexts(page)).filter((text) =>
+          text.includes("Quick instructions"),
+        ).length,
+    )
+    .toBe(2);
   await page.keyboard.press("Tab");
   await expect
     .poll(async () => (await spokenTexts(page)).at(-1))
