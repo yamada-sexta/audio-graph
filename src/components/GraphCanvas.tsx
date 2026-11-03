@@ -159,12 +159,21 @@ export function GraphCanvas(props: {
         tabindex={props.selectedId === node().id ? 0 : -1}
         aria-label={node().label}
         aria-pressed={props.selectedId === node().id}
-        aria-description={`${count()} connections. ${degrees().incoming} incoming, ${degrees().outgoing} outgoing, ${degrees().undirected} undirected.`}
+        aria-description={`${count()} connections. ${degrees().incoming} incoming, ${degrees().outgoing} outgoing, ${degrees().undirected} undirected.${node().recording ? " Audio recording attached." : ""}`}
         onClick={() => props.onSelect(node().id)}
         onFocus={() => {
           if (props.selectedId !== node().id) props.onSelect(node().id, false);
         }}
       >
+        <Show when={node().recording}>
+          <span
+            class="node-recording-marker"
+            aria-hidden="true"
+            title="Audio recording attached"
+          >
+            ●
+          </span>
+        </Show>
         <span class="node-label">{node().label}</span>
         <span class="node-count" aria-hidden="true">
           {degrees().incoming} in · {degrees().outgoing} out ·{" "}

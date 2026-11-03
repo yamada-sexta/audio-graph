@@ -27,6 +27,8 @@ Editing commands apply while a node or the empty canvas is focused. Arrow keys a
 | C, then navigation keys, then Enter | Connect the starting node to the selected target. Escape cancels.                                          |
 | L                                   | Open incident connections to review, follow, label, change directionality, or remove an edge.              |
 | Alt + arrows                        | Move the node 20 pixels without changing its edges. Add Shift for 80 pixels. Reports layout changes.       |
+| R                                   | Hold to record a clip for the selected node; release to save.                                              |
+| P                                   | Play the selected node’s recording.                                                                        |
 | O                                   | Look around: connected nodes by clock direction (12 is up), with a spatial sound sweep.                    |
 | A                                   | Check layout: count overlapping nodes and crossing lines, and name the node with the most problems.        |
 | Delete / Backspace                  | Confirm deletion of this node and its incident edges. Other nodes remain.                                  |
@@ -46,6 +48,12 @@ Clicking or tapping empty canvas space selects the nearest node, including after
 The model stores independent `nodes` and `edges` arrays. It supports cycles, multiple incoming connections, reciprocal edges, parallel edges, self-connections and disconnected nodes. There is no root, parent, subtree or acyclicity requirement. The canvas renders each edge, with arrowheads for directed edges.
 
 **C** creates a directed edge from the starting node to the target, including the same node. In **L**, edit its label or turn off directionality for an undirected connection. To create a reverse edge, start another connection from the other node. Removing a connection preserves both endpoints. Deleting a node removes only that node and its incident edges.
+
+## Node recordings
+
+Select a node, then hold **Hold to record audio** or the **R** key to record. Release the button or key to save the clip; **Escape** discards the take. You can also focus the button and hold Space or Enter. Allow microphone access when prompted, then hold again if you released while permission was pending. Clips stop automatically after 30 seconds. Recording requires HTTPS or localhost and a browser with microphone recording support.
+
+**Play recording** or **P** previews the selected node’s clip. A clip also plays before its navigation cue when selecting or describing the node. **Hold to replace recording** replaces the clip after a successful take; **Remove recording** clears it. Both support undo. Clips are stored locally with the graph and included in JSON exports. Moving to another node while recording keeps the take attached to the starting node. Opening a dialog, undoing, importing, hiding the page, or leaving the window cancels an unfinished take and releases the microphone.
 
 ## Layout and connectivity feedback
 
@@ -82,7 +90,7 @@ Firefox uses the system's Speech Dispatcher service. The app loads voices before
 
 The graph, selection and audio preferences autosave to local storage under `soundbranch.graph.v2`. Speech and sound cues remain enabled. Undo/redo retains 50 edits in memory and does not survive reloads.
 
-**Export JSON** downloads a portable version 2 graph. **Import JSON** validates the file before replacing the graph; import is undoable and keeps audio preferences. Invalid files leave the graph unchanged. Limits are 200 nodes, 1,000 edges, 160 characters per label, coordinates between −20,000 and 20,000, and 500 KB per imported file.
+**Export JSON** downloads a portable version 2 graph. **Import JSON** validates the file before replacing the graph; import is undoable and keeps audio preferences. Invalid files leave the graph unchanged. Limits are 200 nodes, 1,000 edges, 160 characters per label, coordinates between −20,000 and 20,000, and 2 MB per imported file.
 
 ```json
 {

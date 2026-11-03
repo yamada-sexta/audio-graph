@@ -1,3 +1,7 @@
+import { validateRecording, type NodeRecording } from "./audio/recording";
+
+export const MAX_GRAPH_FILE_SIZE = 2_000_000;
+
 /** Graph topology is independent of layout, navigation, and audio settings. */
 export interface GraphNode {
   id: string;
@@ -5,6 +9,7 @@ export interface GraphNode {
   x: number;
   y: number;
   voice: number;
+  recording?: NodeRecording;
 }
 export interface GraphEdge {
   id: string;
@@ -63,7 +68,7 @@ export function describeNode(graph: Graph, id: string): string {
   const node = findNode(graph, id);
   const connections = incidentEdges(graph, id);
   const degrees = connectionDegrees(graph, id);
-  return `${node.label}. Node ${graph.nodes.findIndex((n) => n.id === id) + 1} of ${graph.nodes.length}. ${connections.length} ${connections.length === 1 ? "connection" : "connections"}. ${degrees.incoming} incoming, ${degrees.outgoing} outgoing, ${degrees.undirected} undirected.`;
+  return `${node.label}. Node ${graph.nodes.findIndex((n) => n.id === id) + 1} of ${graph.nodes.length}. ${connections.length} ${connections.length === 1 ? "connection" : "connections"}. ${degrees.incoming} incoming, ${degrees.outgoing} outgoing, ${degrees.undirected} undirected.${node.recording ? " Audio recording attached." : ""}`;
 }
 export function describeEdge(
   graph: Graph,
@@ -234,6 +239,7 @@ export function blankGraph(): EditorState {
 export type Edit =
   | { type: "add-node"; node: GraphNode }
   | { type: "rename-node"; id: string; label: string }
+  | { type: "set-recording"; id: string; recording?: NodeRecording }
   | { type: "delete-node"; id: string }
   | { type: "move-node"; id: string; x: number; y: number }
   | { type: "add-edge"; edge: GraphEdge }
@@ -262,6 +268,7 @@ export function editGraph(current: EditorState, edit: Edit): EditorState {
       if (graph.nodes.some((n) => n.id === edit.node.id))
         throw new Error("Node IDs must be unique.");
       validCoordinates(edit.node.x, edit.node.y);
+      validateRecording(edit.node.recording);
       graph.nodes.push({ ...edit.node, label: validLabel(edit.node.label) });
       state.selectedId = edit.node.id;
       break;
@@ -269,6 +276,13 @@ export function editGraph(current: EditorState, edit: Edit): EditorState {
     case "rename-node":
       findNode(graph, edit.id).label = validLabel(edit.label);
       break;
+    case "set-recording": {
+      validateRecording(edit.recording);
+      const node = findNode(graph, edit.id);
+      if (edit.recording === undefined) delete node.recording;
+      else node.recording = { ...edit.recording };
+      break;
+    }
     case "delete-node": {
       const index = graph.nodes.findIndex((n) => n.id === edit.id);
       if (index < 0) throw new Error("That node is no longer in the graph.");
@@ -314,6 +328,10 @@ export function editGraph(current: EditorState, edit: Edit): EditorState {
       break;
     }
   }
+  if (exportGraph(state).length > MAX_GRAPH_FILE_SIZE)
+    throw new Error(
+      "This graph is full. Remove a recording before adding another.",
+    );
   return state;
 }
 
@@ -386,8 +404,8 @@ export function exportGraph(state: EditorState): string {
 }
 
 export function importGraph(text: string): EditorState {
-  if (text.length > 500_000)
-    throw new Error("Choose a graph file smaller than 500 KB.");
+  if (text.length > MAX_GRAPH_FILE_SIZE)
+    throw new Error("Choose a graph file smaller than 2 MB.");
   let data: any;
   try {
     data = JSON.parse(text);
@@ -429,6 +447,7 @@ export function importGraph(text: string): EditorState {
       if (!n || typeof n.label !== "string")
         throw new Error("Every node needs a label.");
       validCoordinates(n.x, n.y);
+      validateRecording(n.recording);
       if (
         n.voice !== undefined &&
         (!Number.isInteger(n.voice) || n.voice < 0 || n.voice > 3)
@@ -440,6 +459,7 @@ export function importGraph(text: string): EditorState {
         x: n.x,
         y: n.y,
         voice: n.voice ?? i % 4,
+        ...(n.recording === undefined ? {} : { recording: { ...n.recording } }),
       };
     }),
     edges: [],

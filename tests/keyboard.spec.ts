@@ -34,7 +34,7 @@ test("starts with instructions and navigates the graph with all four arrows outs
   await page.goto("/");
   const instructions = page.getByRole("region", { name: "Quick instructions" });
   await expect(instructions).toBeFocused();
-  await expect(instructions.getByRole("listitem")).toHaveCount(21);
+  await expect(instructions.getByRole("listitem")).toHaveCount(23);
   await expect(page.getByRole("status", { name: "Editor status" })).toBeEmpty();
   await expect(page.getByRole("button", { name: "Keyboard help" })).toHaveCount(
     0,
@@ -86,7 +86,7 @@ test("creates, renames, connects, edits an edge, deletes and undoes using only k
     page.getByRole("button", { name: "Independent node", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("ncl123 renamed");
   await page.keyboard.press("Enter");
   const node = page.getByRole("button", {

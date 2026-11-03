@@ -19,6 +19,7 @@ import {
   importGraph,
   incidentEdges,
   MAX_LABEL,
+  MAX_GRAPH_FILE_SIZE,
   newNodePosition,
   redo,
   spatialNeighbor,
@@ -37,6 +38,7 @@ import {
   splitBy,
 } from "./analysis";
 import {
+  cueFor,
   defaultSettings,
   designs,
   positionSteps,
@@ -46,6 +48,7 @@ import {
   type CueEvent,
   type VariantId,
 } from "./audio/designs";
+import { NodeRecorder, type RecordingStatus } from "./audio/recording";
 import { AudioPlayer } from "./audio/player";
 import { GraphCanvas, type GraphCanvasHandle } from "./components/GraphCanvas";
 import "./App.css";
@@ -87,6 +90,26 @@ export default function App() {
   const [edgeLabel, setEdgeLabel] = createSignal("");
   const [edgeDirected, setEdgeDirected] = createSignal(false);
   let canvas: GraphCanvasHandle | undefined;
+  const [recordingStatus, setRecordingStatus] =
+    createSignal<RecordingStatus>("idle");
+  const [recordingNode, setRecordingNode] = createSignal("");
+  let recordingGesture: "r" | "button" | "pointer" | null = null;
+  const recorder = new NodeRecorder(
+    setRecordingStatus,
+    (id, recording) => {
+      setHistory((h) =>
+        commit(
+          h,
+          editGraph(h.present, { type: "set-recording", id, recording }),
+        ),
+      );
+      announce(
+        `Recording saved to ${findNode(graph(), id).label}. Press P to play it.`,
+      );
+    },
+    setError,
+  );
+  const recordingBusy = () => recordingStatus() !== "idle";
   const [zoom, setZoom] = createSignal(1);
   let editDialog!: HTMLDialogElement;
   let instructions!: HTMLElement;
@@ -129,7 +152,7 @@ export default function App() {
   const [audioOn, setAudioOn] = createSignal(true);
   const browserSpeech = () => speechSupported && settings().browserSpeech;
   function speakText(text: string) {
-    if (!audioOn() || !browserSpeech()) return;
+    if (!audioOn() || !browserSpeech() || recordingBusy()) return;
     soundRequest++;
     player.speak(text);
   }
@@ -240,7 +263,7 @@ export default function App() {
     speech?: string,
     direction?: Direction,
   ) {
-    if (!audioOn()) return;
+    if (!audioOn() || recordingBusy()) return;
     const request = ++soundRequest;
     const ready = await ensureAudio();
     if (request !== soundRequest) return;
@@ -252,22 +275,58 @@ export default function App() {
       return;
     }
     const node = selected();
-    player.play(
-      {
-        kind,
-        ...(node
-          ? positionSteps(node.x, node.y)
-          : { pitchStep: 4, panStep: 0 }),
-        connections: node ? incidentEdges(graph(), node.id).length : 0,
-        voice: node?.voice ?? 0,
-        direction,
-      },
-      settings(),
-      browserSpeech()
-        ? (speech ?? (node ? describeNode(graph(), node.id) : "Empty graph."))
-        : "",
+    const tones = cueFor(settings().variant, {
+      kind,
+      ...(node ? positionSteps(node.x, node.y) : { pitchStep: 4, panStep: 0 }),
+      connections: node ? incidentEdges(graph(), node.id).length : 0,
+      voice: node?.voice ?? 0,
+      direction,
+    });
+    const narration = browserSpeech()
+      ? (speech ?? (node ? describeNode(graph(), node.id) : "Empty graph."))
+      : "";
+    if (node?.recording && (kind === "navigate" || kind === "orient"))
+      player.playRecording(
+        node.recording.dataUrl,
+        settings(),
+        tones,
+        narration,
+      );
+    else player.playTones(tones, settings(), narration);
+  }
+
+  function beginRecording(gesture: "r" | "button" | "pointer") {
+    if (recordingBusy()) return;
+    const node = selected();
+    if (!node) return boundary("Select or add a node first.");
+    stopAudio();
+    setError("");
+    setRecordingNode(node.label);
+    void recorder.start(node.id);
+    recordingGesture = gesture;
+  }
+  function releaseRecording() {
+    recordingGesture = null;
+    if (recordingStatus() === "requesting") {
+      recorder.cancel();
+      announce("Hold again after allowing microphone access to record.");
+    } else recorder.stop();
+  }
+  function previewRecording() {
+    if (!audioOn() || recordingBusy()) return;
+    const clip = selected()?.recording;
+    if (!clip) return announce("This node has no audio recording.");
+    stopAudio();
+    player.playRecording(clip.dataUrl, settings());
+  }
+  function removeRecording() {
+    if (!selected() || recordingBusy()) return;
+    apply(
+      { type: "set-recording", id: selected()!.id },
+      "Recording removed. Undo is available.",
     );
   }
+
   function selectNode(id: string, focus = true) {
     // Native dialog close restores its opener before we focus the edited node.
     // That intermediate focus must not overwrite the edit's selection.
@@ -336,6 +395,7 @@ export default function App() {
     }
   }
   function timeTravel(action: "undo" | "redo") {
+    recorder.cancel();
     if (!(action === "undo" ? history().past : history().future).length)
       return boundary(`Nothing to ${action}.`);
     setSourceId(null);
@@ -352,6 +412,7 @@ export default function App() {
     setEdgeDirected(edge?.directed ?? false);
   }
   function openModal(type: Modal) {
+    recorder.cancel();
     if (["rename", "delete", "connections"].includes(type) && !selected())
       return boundary("Select or add a node first.");
     setSourceId(null);
@@ -405,6 +466,7 @@ export default function App() {
     sound("orient", text);
   }
   async function lookAround() {
+    if (recordingBusy()) return;
     if (!selected()) return boundary("Empty graph. Press N to add a node.");
     const origin = selected()!;
     const list = bearings(graph(), origin.id);
@@ -598,6 +660,14 @@ export default function App() {
         event.preventDefault();
         describeSelection();
         break;
+      case "r":
+        event.preventDefault();
+        if (!event.repeat) beginRecording("r");
+        break;
+      case "p":
+        event.preventDefault();
+        if (!event.repeat) previewRecording();
+        break;
       case "o":
         event.preventDefault();
         lookAround();
@@ -626,6 +696,22 @@ export default function App() {
   }
   function onAppKey(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || modal()) return;
+    if (
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !(event.target as HTMLElement).closest(
+        "input,textarea,select,[contenteditable]",
+      ) &&
+      ["r", "p"].includes(event.key.toLowerCase())
+    ) {
+      event.preventDefault();
+      if (!event.repeat)
+        event.key.toLowerCase() === "r"
+          ? beginRecording("r")
+          : previewRecording();
+      return;
+    }
     if (
       event.target === instructions &&
       (event.key === "Enter" || event.key === " ")
@@ -660,6 +746,9 @@ export default function App() {
       toggleAudio();
     } else if (event.key === "Escape") {
       event.preventDefault();
+      const wasRecording = recordingBusy();
+      recorder.cancel();
+      if (wasRecording) announce("Recording cancelled.", false);
       stopAudio();
       if (sourceId()) {
         setSourceId(null);
@@ -692,9 +781,10 @@ export default function App() {
       file = input.files?.[0];
     if (!file) return;
     try {
-      if (file.size > 500_000)
-        throw new Error("Choose a graph file smaller than 500 KB.");
+      if (file.size > MAX_GRAPH_FILE_SIZE)
+        throw new Error("Choose a graph file smaller than 2 MB.");
       const imported = importGraph(await file.text());
+      recorder.cancel();
       stopAudio();
       setSourceId(null);
       setHistory((h) => commit(h, imported));
@@ -749,22 +839,45 @@ export default function App() {
     };
     window.addEventListener("keydown", unlockAudio, true);
     window.addEventListener("pointerdown", unlockAudio, true);
+    const releaseKey = (event: KeyboardEvent) => {
+      if (
+        (recordingGesture === "r" && event.key.toLowerCase() === "r") ||
+        (recordingGesture === "button" && ["Enter", " "].includes(event.key))
+      ) {
+        event.preventDefault();
+        releaseRecording();
+      }
+    };
+    const blur = () => {
+      recordingGesture = null;
+      recorder.cancel();
+    };
+    window.addEventListener("keyup", releaseKey);
+    window.addEventListener("blur", blur);
     const hide = () => {
       if (document.hidden) {
+        recorder.cancel();
         stopAudio();
         persist();
       }
     };
     document.addEventListener("visibilitychange", hide);
-    window.addEventListener("pagehide", persist);
+    const pageHide = () => {
+      recorder.cancel();
+      persist();
+    };
+    window.addEventListener("pagehide", pageHide);
     onCleanup(() => {
+      window.removeEventListener("keyup", releaseKey);
+      window.removeEventListener("blur", blur);
       window.removeEventListener("keydown", unlockAudio, true);
       window.removeEventListener("pointerdown", unlockAudio, true);
       document.removeEventListener("visibilitychange", hide);
-      window.removeEventListener("pagehide", persist);
+      window.removeEventListener("pagehide", pageHide);
     });
   });
   onCleanup(() => {
+    recorder.cancel();
     player.dispose();
     clearTimeout(saveTimer);
     clearTimeout(announceTimer);
@@ -839,6 +952,13 @@ export default function App() {
             <kbd>Space</kbd>: Describe the node and connections.
           </li>
           <li>
+            <kbd>Hold R</kbd>: Record for the selected node; release to save (30
+            seconds maximum).
+          </li>
+          <li>
+            <kbd>P</kbd>: Play this node’s recording.
+          </li>
+          <li>
             <kbd>O</kbd>: Hear connected nodes in clock order.
           </li>
           <li>
@@ -858,7 +978,7 @@ export default function App() {
             <kbd>1–5</kbd>: Choose a sound design.
           </li>
           <li>
-            <kbd>Escape</kbd>: Cancel or stop audio.
+            <kbd>Escape</kbd>: Cancel recording or stop audio.
           </li>
           <li>
             <kbd>F8</kbd>: Turn audio off or on.
@@ -961,6 +1081,80 @@ export default function App() {
                 Delete node
               </button>
             </div>
+          </div>
+          <div
+            class="node-recording-controls"
+            role="group"
+            aria-label="Node audio recording"
+          >
+            <button
+              disabled={
+                (!selected() && !recordingBusy()) ||
+                recordingStatus() === "saving"
+              }
+              class="record-button"
+              onPointerDown={(event) => {
+                if (event.button !== 0 || recordingBusy()) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                beginRecording("pointer");
+              }}
+              onPointerUp={() => {
+                if (recordingGesture === "pointer") releaseRecording();
+              }}
+              onLostPointerCapture={() => {
+                if (recordingGesture === "pointer") releaseRecording();
+              }}
+              onPointerCancel={() => {
+                recordingGesture = null;
+                recorder.cancel();
+              }}
+              onKeyDown={(event) => {
+                if (![" ", "Enter"].includes(event.key)) return;
+                event.preventDefault();
+                if (!event.repeat) beginRecording("button");
+              }}
+              aria-keyshortcuts="r"
+              aria-describedby="recording-description"
+            >
+              {recordingStatus() === "recording"
+                ? "Release to save recording"
+                : recordingStatus() === "requesting"
+                  ? "Waiting for microphone…"
+                  : recordingStatus() === "saving"
+                    ? "Saving recording…"
+                    : selected()?.recording
+                      ? "Hold to replace recording"
+                      : "Hold to record audio"}
+            </button>
+            <button
+              disabled={!selected()?.recording || recordingBusy()}
+              onClick={previewRecording}
+              aria-keyshortcuts="p"
+            >
+              Play recording
+            </button>
+            <button
+              disabled={!selected()?.recording || recordingBusy()}
+              onClick={removeRecording}
+            >
+              Remove recording
+            </button>
+            <p
+              id="recording-description"
+              class="control-note"
+              role="status"
+              aria-live="polite"
+            >
+              {recordingStatus() === "recording"
+                ? `Recording for ${recordingNode()}. Release to save, or press Escape to cancel.`
+                : recordingStatus() === "requesting"
+                  ? "Waiting for microphone permission…"
+                  : recordingStatus() === "saving"
+                    ? "Saving your audio clip…"
+                    : selected()?.recording
+                      ? `Audio clip attached (${(selected()!.recording!.durationMs / 1000).toFixed(1)} seconds). Plays when selecting this node.`
+                      : "Record a clip up to 30 seconds for the selected node. Hold the button or R to record; release to save. P plays the clip."}
+            </p>
           </div>
           <Show when={sourceId()}>
             <div class="connection-mode">

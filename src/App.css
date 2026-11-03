@@ -356,3 +356,28 @@ dialog form > label.checkbox-label {
   font-size: 14px;
   color: #526157;
 }
+
+.node-recording-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem;
+  border-top: 1px solid var(--border, #d4d4d4);
+}
+.node-recording-controls .control-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+.node-recording-marker {
+  position: absolute;
+  right: 6px;
+  top: 2px;
+  font-size: 14px;
+  color: #b42318;
+}
+
+.record-button {
+  touch-action: none;
+  user-select: none;
+}

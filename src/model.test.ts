@@ -238,3 +238,43 @@ describe("persistence and migration", () => {
     expect(importGraph(JSON.stringify(file)).selectedId).toBe("gathering");
   });
 });
+
+describe("node recordings", () => {
+  const recording = {
+    dataUrl: "data:audio/webm;codecs=opus;base64,YWJj",
+    durationMs: 1200,
+  };
+  it("round-trips clips and supports undo, redo and removal", () => {
+    const initial = threeNodes();
+    const recorded = editGraph(initial, {
+      type: "set-recording",
+      id: "b",
+      recording,
+    });
+    expect(initial.graph.nodes[1].recording).toBeUndefined();
+    expect(importGraph(exportGraph(recorded))).toEqual(recorded);
+    const history = commit(
+      { past: [], present: initial, future: [] },
+      recorded,
+    );
+    expect(undo(history).present).toEqual(initial);
+    expect(redo(undo(history)).present).toEqual(recorded);
+    expect(
+      editGraph(recorded, { type: "set-recording", id: "b" }).graph.nodes[1]
+        .recording,
+    ).toBeUndefined();
+  });
+  it("rejects unsafe or oversized imported clips", () => {
+    for (const invalid of [
+      null,
+      { ...recording, dataUrl: "https://example.com/audio" },
+      { ...recording, dataUrl: "data:text/html;base64,YWJj" },
+      { ...recording, durationMs: 30001 },
+      { ...recording, dataUrl: "data:audio/webm;base64," + "a".repeat(700001) },
+    ]) {
+      const state = threeNodes();
+      Object.assign(state.graph.nodes[0], { recording: invalid });
+      expect(() => importGraph(exportGraph(state))).toThrow(/recording/);
+    }
+  });
+});

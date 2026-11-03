@@ -6,6 +6,7 @@ import {
 } from "./designs";
 
 export class AudioPlayer {
+  private clip?: HTMLAudioElement;
   private context: AudioContext | undefined;
   private master: GainNode | undefined;
   private active = new Set<OscillatorNode>();
@@ -84,6 +85,14 @@ export class AudioPlayer {
 
   stop() {
     this.generation++;
+    if (this.clip) {
+      this.clip.onended = null;
+      this.clip.onerror = null;
+      this.clip.pause();
+      this.clip.removeAttribute("src");
+      this.clip.load();
+      this.clip = undefined;
+    }
     this.voiceWait?.();
     this.voiceWait = undefined;
     clearTimeout(this.timer);
@@ -210,6 +219,31 @@ export class AudioPlayer {
         );
       }
     }, wait);
+  }
+
+  playRecording(
+    dataUrl: string,
+    settings: AudioSettings,
+    following: Tone[] = [],
+    speech = "",
+  ) {
+    this.stop();
+    const generation = this.generation;
+    const clip = new Audio(dataUrl);
+    this.clip = clip;
+    clip.volume = settings.volume / 100;
+    const finish = () => {
+      if (generation === this.generation)
+        this.playTones(following, settings, speech);
+    };
+    const fail = () => {
+      if (generation !== this.generation) return;
+      this.onError("This recording could not play in your browser.");
+      finish();
+    };
+    clip.onended = finish;
+    clip.onerror = fail;
+    void clip.play().catch(fail);
   }
 
   private render(tones: Tone[]) {
