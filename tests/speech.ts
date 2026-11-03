@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 export async function mockSpeech(page: Page) {
   await page.addInitScript(() => {
     const speechWindow = window as typeof window & {
@@ -36,6 +36,21 @@ export async function mockSpeech(page: Page) {
       },
     });
   });
+}
+// Browser voice is off by default so it never doubles a screen reader.
+// Turn it on through the switch and reload so the saved setting applies.
+export async function enableBrowserSpeech(page: Page) {
+  await page.getByRole("switch", { name: "Browser voice" }).check();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        localStorage
+          .getItem("soundbranch.graph.v2")
+          ?.includes('"browserSpeech":true'),
+      ),
+    )
+    .toBe(true);
+  await page.reload();
 }
 export async function spokenTexts(page: Page) {
   return page.evaluate(

@@ -73,7 +73,7 @@ Sighted readers notice overlaps, crossing lines and isolated groups at a glance.
 
 ## Audio designs
 
-Speech and sound cues are always enabled. Instructions are read on page load when the browser permits it; the first keypress or pointer interaction starts Web Audio. There are no mute switches or audio-off shortcuts, and old saved mute settings are ignored. Choose a sound design in Audio settings or press **1–3** in the graph.
+Sound cues are always enabled; the first keypress or pointer interaction starts Web Audio. Browser speech is off by default so it does not talk over a screen reader, which already reads focus and the status region. Turn on **Browser voice** in Audio settings when not using a screen reader. Old saved mute settings are ignored. Choose a sound design in Audio settings or press **1–3** in the graph.
 
 | Design                     | Mapping                                                                                                                                                                                |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -85,12 +85,12 @@ Each undirected edge contributes once to both incoming and outgoing counts. Self
 All designs share boundary and edit-confirmation sounds. Web Audio synthesizes the cues; there are no downloaded audio assets. These mappings are research candidates, not validated accessibility findings. See [docs/FEATURES.md](docs/FEATURES.md) for the feature inventory, missing features, and comparison with related work.
 
 - **Volume** starts at 70%. **Cue delay** starts at 150 ms and ranges from 0–1,000 ms.
-- **Browser speech** always reads instructions, focused controls, node counts, dialogs and editing results. Press Enter on the opening instructions or ? to read them again. It uses browser/OS speech and separate system volume; some platform voices may use remote services.
+- **Browser speech**, when Browser voice is on, reads instructions, focused controls, node counts, dialogs and editing results. Press Enter on the opening instructions or ? to read them again. It uses browser/OS speech and separate system volume; some platform voices may use remote services.
 - Rapid navigation replaces stale playback. Changing settings and hiding the page stop playback. External screen-reader speech cannot be detected or synchronized; adjust delay as needed.
 
 ### Firefox speech on Linux
 
-Firefox uses the system's Speech Dispatcher service. The app loads voices before speaking and shows the selected voice in Audio settings. **Test voice** enables speech and reads a short sentence directly from the button action. If no voice appears, run `spd-say -l en-us hi` to check the system voice. Start the user service with `systemctl --user start speech-dispatcher.socket speech-dispatcher.service`; restart Firefox if it cached an empty voice list. See [Mozilla's Speech Dispatcher setup](https://support.mozilla.org/en-US/kb/speechd-setup).
+Firefox uses the system's Speech Dispatcher service. The app loads voices before speaking and shows the selected voice in Audio settings. With Browser voice on, **Test voice** reads a short sentence directly from the button action. If no voice appears, run `spd-say -l en-us hi` to check the system voice. Start the user service with `systemctl --user start speech-dispatcher.socket speech-dispatcher.service`; restart Firefox if it cached an empty voice list. See [Mozilla's Speech Dispatcher setup](https://support.mozilla.org/en-US/kb/speechd-setup).
 
 ## Saving and files
 
