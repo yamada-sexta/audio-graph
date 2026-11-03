@@ -114,8 +114,23 @@ describe("clock bearings", () => {
   it("lists connected nodes clockwise from 12", () => {
     const { graph } = exampleGraph();
     expect(describeBearings(bearings(graph, "gathering"))).toBe(
-      "Music circle at 12, Community mural at 2, Welcome new neighbors at 6, Community table at 9, Share stories at 10.",
+      "Music circle at 12, from Community mural at 2, Welcome new neighbors at 6, Community table at 9, Share stories at 10.",
     );
     expect(describeBearings([])).toBe("No connected nodes.");
+    expect(
+      describeBearings(bearings(graph, "music")).startsWith(
+        "to Community mural at 3",
+      ),
+    ).toBe(true);
+  });
+  it("marks connections in both directions", () => {
+    const graph: Graph = {
+      nodes: [node("a", 0, 0), node("b", 300, 0)],
+      edges: [
+        { ...edge("1", "a", "b"), directed: true },
+        { ...edge("2", "b", "a"), directed: true },
+      ],
+    };
+    expect(describeBearings(bearings(graph, "a"))).toBe("to and from b at 3.");
   });
 });

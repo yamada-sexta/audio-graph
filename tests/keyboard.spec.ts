@@ -173,7 +173,7 @@ test("layout check, look around, move feedback and split warnings stay short", a
   await expect(status).toHaveText("4 crossings. Most at Accessible spaces.");
   await page.keyboard.press("o");
   await expect(status).toHaveText(
-    "Music circle at 12, Community mural at 2, Welcome new neighbors at 6, Community table at 9, Share stories at 10.",
+    "Music circle at 12, from Community mural at 2, Welcome new neighbors at 6, Community table at 9, Share stories at 10.",
   );
   await page.keyboard.press("Alt+Shift+ArrowUp");
   await expect(status).toHaveText("Moved up.");
