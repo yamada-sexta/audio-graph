@@ -5,7 +5,7 @@ export const designs: { id: VariantId; name: string; guide: string }[] = [
     id: "pitch",
     name: "Pitch position",
     guide:
-      "Higher nodes sound higher; nodes further left or right sound from that side. Pitch follows vertical position and stereo pan follows horizontal position on the graph, not hierarchy. Positions outside the range share an endpoint tone or side.",
+      "Higher nodes sound higher; nodes further left or right sound from that side. Pitch follows vertical position and stereo pan follows horizontal position on the graph, not hierarchy. The highest node plays the highest tone and the lowest the lowest; the leftmost and rightmost nodes sound fully left and right. Moving a node past the current edges rescales every node.",
   },
   {
     id: "rhythm",
@@ -97,11 +97,32 @@ const tone = (
   wave: OscillatorType = "sine",
   gain = 0.65,
 ): Tone => ({ frequency, start, duration, wave, gain });
-/** Canvas position to pitch and pan steps: higher nodes are higher steps. */
-export function positionSteps(x: number, y: number) {
+export interface Bounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+/** Extent of the nodes, so cues can span the whole pitch and pan range. */
+export function graphBounds(points: { x: number; y: number }[]): Bounds {
+  const xs = points.map((p) => p.x),
+    ys = points.map((p) => p.y);
   return {
-    pitchStep: Math.round(10 - y / 80),
-    panStep: Math.round((x - 380) / 140),
+    minX: Math.min(...xs),
+    maxX: Math.max(...xs),
+    minY: Math.min(...ys),
+    maxY: Math.max(...ys),
+  };
+}
+/** Canvas position to pitch and pan steps, normalized to the graph's extent:
+ * the top node is step 10, the bottom 0; far left is -4, far right 4. A flat
+ * axis (one node, or all in a row or column) sits in the middle. */
+export function positionSteps(x: number, y: number, bounds: Bounds) {
+  const fraction = (v: number, min: number, max: number) =>
+    max > min ? (v - min) / (max - min) : 0.5;
+  return {
+    pitchStep: Math.round(10 * (1 - fraction(y, bounds.minY, bounds.maxY))),
+    panStep: Math.round(8 * fraction(x, bounds.minX, bounds.maxX) - 4),
   };
 }
 const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
@@ -110,9 +131,9 @@ function stepFrequency(step: number) {
     261.63 * 2 ** (PENTATONIC[Math.max(0, Math.min(10, Math.round(step)))] / 12)
   );
 }
-// Stop short of hard left/right, which is fatiguing on headphones.
+// The outermost nodes pan fully left and right.
 function stepPan(step: number) {
-  return Math.max(-4, Math.min(4, Math.round(step))) * 0.2;
+  return Math.max(-4, Math.min(4, Math.round(step))) * 0.25;
 }
 export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
   const frequency = stepFrequency(event.pitchStep);
@@ -204,6 +225,7 @@ export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
 export function sweepTones(
   origin: { x: number; y: number },
   items: { x: number; y: number; relation: "out" | "in" | "both" | "none" }[],
+  bounds: Bounds,
 ): Tone[] {
   const GAP = 0.4;
   const placed = (
@@ -212,7 +234,7 @@ export function sweepTones(
     at: number,
     duration: number,
   ): Tone => {
-    const { pitchStep, panStep } = positionSteps(node.x, node.y);
+    const { pitchStep, panStep } = positionSteps(node.x, node.y, bounds);
     return {
       ...tone(stepFrequency(pitchStep), at, duration, wave, 0.55),
       pan: stepPan(panStep),

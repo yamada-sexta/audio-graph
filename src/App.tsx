@@ -41,6 +41,7 @@ import {
   cueFor,
   defaultSettings,
   designs,
+  graphBounds,
   positionSteps,
   readSettings,
   sweepTones,
@@ -285,7 +286,9 @@ export default function App() {
     const node = selected();
     const tones = cueFor(settings().variant, {
       kind,
-      ...(node ? positionSteps(node.x, node.y) : { pitchStep: 4, panStep: 0 }),
+      ...(node
+        ? positionSteps(node.x, node.y, graphBounds(graph().nodes))
+        : { pitchStep: 4, panStep: 0 }),
       connections: node ? incidentEdges(graph(), node.id).length : 0,
       voice: node?.voice ?? 0,
       direction,
@@ -488,7 +491,7 @@ export default function App() {
     if (request !== soundRequest) return;
     if (ready)
       player.playTones(
-        sweepTones(origin, list),
+        sweepTones(origin, list, graphBounds(graph().nodes)),
         settings(),
         browserSpeech() ? text : "",
       );
