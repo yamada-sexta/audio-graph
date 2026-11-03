@@ -118,6 +118,8 @@ describe("incoming and outgoing sound designs", () => {
     expect(readSettings({ voice: false, cues: false })).toEqual(
       defaultSettings,
     );
+    expect(readSettings({ browserSpeech: true }).browserSpeech).toBe(true);
+    expect(readSettings({ browserSpeech: "yes" }).browserSpeech).toBe(false);
     expect(readSettings({ volume: 0 }).volume).toBe(70);
     expect(readSettings({ volume: 500, delay: -1 })).toMatchObject({
       volume: 100,

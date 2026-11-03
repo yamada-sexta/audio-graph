@@ -152,7 +152,9 @@ test("keyboard controls reach audio settings, instructions, and a new empty grap
     exact: true,
   });
   await expect(selected).toBeFocused();
-  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(
+    page.getByRole("switch", { name: "Browser voice" }),
+  ).not.toBeChecked();
   await expect(
     page.getByRole("button", { name: /enable audio|disable audio/i }),
   ).toHaveCount(0);

@@ -1,4 +1,4 @@
-import { mockSpeech, spokenTexts } from "./speech";
+import { enableBrowserSpeech, mockSpeech, spokenTexts } from "./speech";
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
@@ -137,7 +137,9 @@ test("audio plays on the first keypress by default and changes every design", as
     };
   });
   await page.reload();
-  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(
+    page.getByRole("switch", { name: "Browser voice" }),
+  ).not.toBeChecked();
   await page.keyboard.press("ArrowLeft");
   await expect
     .poll(() =>
@@ -148,7 +150,6 @@ test("audio plays on the first keypress by default and changes every design", as
     .toBeGreaterThan(0);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("F6");
-  await expect(page.getByRole("switch")).toHaveCount(0);
   const design = page.getByRole("combobox", { name: "Sound design" });
   for (const value of ["pitch", "rhythm", "separator"]) {
     await design.selectOption(value);
@@ -182,6 +183,7 @@ test("audio icons preview, play before counts, undo and persist on nodes", async
     };
   });
   await page.goto("/");
+  await enableBrowserSpeech(page);
   const chooser = page.getByRole("combobox", {
     name: "Audio icon",
     exact: true,
@@ -252,7 +254,18 @@ test("browser TTS reads instructions, controls, nodes, dialogs and results", asy
   page,
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(
+    page.getByRole("switch", { name: "Browser voice" }),
+  ).not.toBeChecked();
+  // With browser voice off, focus and the status region are left to the
+  // screen reader; nothing goes to browser speech.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("F6");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator(".graph-node:focus")).toHaveCount(1);
+  await page.waitForTimeout(500);
+  expect(await spokenTexts(page)).toEqual([]);
+  await enableBrowserSpeech(page);
   await page.keyboard.press("Enter");
   await expect
     .poll(async () => (await spokenTexts(page)).at(-1))

@@ -51,11 +51,15 @@ export interface AudioSettings {
   variant: VariantId;
   volume: number;
   delay: number;
+  // Off by default: screen readers already speak the live status region,
+  // so browser speech on top of them reads everything twice.
+  browserSpeech: boolean;
 }
 export const defaultSettings: AudioSettings = {
   variant: "pitch",
   volume: 70,
   delay: 150,
+  browserSpeech: false,
 };
 export function readSettings(value: unknown): AudioSettings {
   const s = (
@@ -71,6 +75,7 @@ export function readSettings(value: unknown): AudioSettings {
       typeof s.delay === "number" && Number.isFinite(s.delay)
         ? Math.max(0, Math.min(1000, s.delay))
         : 150,
+    browserSpeech: s.browserSpeech === true,
   };
 }
 const tone = (

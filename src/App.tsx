@@ -133,8 +133,9 @@ export default function App() {
     setMessage("");
     announceTimer = setTimeout(() => setMessage(text), 20);
   }
+  const browserSpeech = () => speechSupported && settings().browserSpeech;
   function speakText(text: string) {
-    if (!speechSupported) return;
+    if (!browserSpeech()) return;
     soundRequest++;
     player.speak(text);
   }
@@ -247,7 +248,9 @@ export default function App() {
         ? prependAudioIcon(node?.audioIcon, tones)
         : tones,
       settings(),
-      speech ?? (node ? describeNode(graph(), node.id) : "Empty graph."),
+      browserSpeech()
+        ? (speech ?? (node ? describeNode(graph(), node.id) : "Empty graph."))
+        : "",
     );
   }
   async function previewAudioIcon(id = selected()?.audioIcon, speech?: string) {
@@ -258,7 +261,8 @@ export default function App() {
     const ready = await ensureAudio();
     if (request !== soundRequest) return;
     const text = speech ?? `${icon.name}. ${icon.description}`;
-    if (ready) player.playTones(icon.tones, settings(), text);
+    if (ready)
+      player.playTones(icon.tones, settings(), browserSpeech() ? text : "");
     else speakText(text);
   }
   function changeAudioIcon(id: AudioIconId | undefined) {
@@ -414,7 +418,12 @@ export default function App() {
     const request = ++soundRequest;
     const ready = await ensureAudio();
     if (request !== soundRequest) return;
-    if (ready) player.playTones(sweepTones(origin, list), settings(), text);
+    if (ready)
+      player.playTones(
+        sweepTones(origin, list),
+        settings(),
+        browserSpeech() ? text : "",
+      );
     else speakText(text);
   }
   function checkLayout() {
@@ -1110,12 +1119,27 @@ export default function App() {
             onInput={(e) => updateSettings({ delay: +e.currentTarget.value })}
           />
         </label>
+        <div class="setting-row">
+          <label for="browser-speech">Browser voice</label>
+          <input
+            id="browser-speech"
+            type="checkbox"
+            role="switch"
+            disabled={!speechSupported}
+            checked={settings().browserSpeech}
+            onChange={(e) =>
+              updateSettings({ browserSpeech: e.currentTarget.checked })
+            }
+          />
+        </div>
         <p class="control-note">
-          {speechSupported ? voiceStatus() : "Browser speech is unavailable."}
+          {speechSupported
+            ? `Keep browser voice off when using a screen reader. ${voiceStatus()}`
+            : "Browser speech is unavailable."}
         </p>
         <div class="audio-actions">
           <button
-            disabled={!speechSupported}
+            disabled={!browserSpeech()}
             onClick={() => {
               setError("");
               speakText(
