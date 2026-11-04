@@ -130,6 +130,8 @@ export default function App() {
     null,
   );
   let editDialog!: HTMLDialogElement;
+  let editor!: HTMLElement;
+  const [fullscreen, setFullscreen] = createSignal(false);
   let instructions!: HTMLElement;
   let textInput!: HTMLInputElement, fileInput!: HTMLInputElement;
   let saveTimer: ReturnType<typeof setTimeout>,
@@ -804,7 +806,7 @@ export default function App() {
       !(event.target as HTMLElement).closest(
         "input,textarea,select,[contenteditable]",
       ) &&
-      ["r", "p", "d", "v"].includes(event.key.toLowerCase())
+      ["r", "p", "d", "v", "f"].includes(event.key.toLowerCase())
     ) {
       event.preventDefault();
       if (!event.repeat) {
@@ -816,7 +818,8 @@ export default function App() {
               `Browser voice ${settings().browserSpeech ? "enabled" : "disabled"}.`,
             );
           }
-        } else if (key === "r") beginRecording("r");
+        } else if (key === "f") void toggleFullscreen();
+        else if (key === "r") beginRecording("r");
         else if (key === "p") previewRecording();
         else removeRecording();
       }
@@ -873,6 +876,21 @@ export default function App() {
     ) {
       event.preventDefault();
       focusInstructions();
+    }
+  }
+  // The whole editor goes full screen so the toolbar and status region stay
+  // with the graph; edit dialogs open in the top layer above it.
+  async function toggleFullscreen() {
+    if (!document.fullscreenEnabled)
+      return boundary("Full screen is not available in this browser.");
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else {
+        await editor.requestFullscreen();
+        focusGraph();
+      }
+    } catch {
+      boundary("Full screen is not available in this browser.");
     }
   }
   function download() {
@@ -977,7 +995,17 @@ export default function App() {
       persist();
     };
     window.addEventListener("pagehide", pageHide);
+    const fullscreenChange = () => {
+      setFullscreen(document.fullscreenElement === editor);
+      announce(
+        fullscreen()
+          ? "Full screen on. Press F or Escape to exit."
+          : "Full screen off.",
+      );
+    };
+    document.addEventListener("fullscreenchange", fullscreenChange);
     onCleanup(() => {
+      document.removeEventListener("fullscreenchange", fullscreenChange);
       window.removeEventListener("keyup", releaseKey);
       window.removeEventListener("blur", blur);
       window.removeEventListener("keydown", unlockAudio, true);
@@ -1043,6 +1071,9 @@ export default function App() {
             <kbd>Touch canvas</kbd>: Drag one finger to select nodes
             continuously. Use two fingers to pinch to zoom or pan. Hold Ctrl or
             Command while dragging a node to move it.
+          </li>
+          <li>
+            <kbd>F</kbd>: Enter or leave full screen.
           </li>
           <li>
             <kbd>F6</kbd>: Focus the selected node.
@@ -1121,7 +1152,7 @@ export default function App() {
           Start editing
         </button>
       </section>
-      <main aria-label="Graph editor">
+      <main aria-label="Graph editor" ref={editor}>
         <input
           type="file"
           ref={fileInput}
@@ -1343,6 +1374,13 @@ export default function App() {
                 +
               </button>
             </div>
+            <button
+              aria-pressed={fullscreen()}
+              aria-keyshortcuts="f"
+              onClick={() => void toggleFullscreen()}
+            >
+              Full screen
+            </button>
             <span class="save-label">
               {saved() ? "Saved locally" : "Unsaved"}
             </span>

@@ -91,6 +91,26 @@ main {
 .status-bar:empty {
   margin: 0;
 }
+/* Full screen: the graph takes the height the toolbars leave. */
+main:fullscreen {
+  margin: 0;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: #f4f6f2;
+}
+main:fullscreen .workspace {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+main:fullscreen .graph-viewport {
+  flex: 1;
+  height: auto;
+  min-height: 300px;
+}
 .audio-settings {
   margin-top: 20px;
   padding: 20px 24px;
