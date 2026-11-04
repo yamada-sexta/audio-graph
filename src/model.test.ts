@@ -3,10 +3,15 @@ import {
   blankGraph,
   commit,
   connectionDegrees,
+  describeGridCell,
   editGraph,
   exampleGraph,
   exportGraph,
   findNode,
+  graphGrid,
+  gridCellAt,
+  gridCellNodes,
+  gridStep,
   importGraph,
   incidentEdges,
   neighbors,
@@ -276,5 +281,64 @@ describe("node recordings", () => {
       Object.assign(state.graph.nodes[0], { recording: invalid });
       expect(() => importGraph(exportGraph(state))).toThrow(/recording/);
     }
+  });
+});
+
+describe("grid navigation", () => {
+  // Four corners and a center: no shared rows or columns with the center.
+  const corners = {
+    nodes: [
+      node("tl", 0, 0),
+      node("tr", 600, 0),
+      node("c", 300, 200),
+      node("bl", 0, 400),
+      node("br", 600, 400),
+    ],
+    edges: [],
+  };
+  it("makes one column and row per distinct coordinate", () => {
+    const grid = graphGrid(corners);
+    expect(grid.columns.map((l) => l.center)).toEqual([0, 300, 600]);
+    expect(grid.rows.map((l) => l.center)).toEqual([0, 200, 400]);
+  });
+  it("merges nearly aligned coordinates into one line", () => {
+    const grid = graphGrid({
+      nodes: [node("a", 0), node("b", 30), node("c", 41), node("d", 300)],
+      edges: [],
+    });
+    expect(grid.columns.map((l) => [l.min, l.max])).toEqual([
+      [0, 30],
+      [41, 41],
+      [300, 300],
+    ]);
+  });
+  it("steps to the next column that holds a node, landing on empty cells", () => {
+    const grid = graphGrid(corners);
+    const start = gridCellAt(grid, corners.nodes[0]);
+    const right = gridStep(grid, start, "right")!;
+    expect(right).toEqual({ column: 1, row: 0 });
+    expect(gridCellNodes(corners, grid, right)).toEqual([]);
+    expect(
+      gridCellNodes(corners, grid, gridStep(grid, right, "down")!)[0].id,
+    ).toBe("c");
+    expect(gridStep(grid, start, "left")).toBeUndefined();
+    expect(gridStep(grid, start, "up")).toBeUndefined();
+  });
+  it("orders nodes sharing a cell by distance from its center", () => {
+    const graph = {
+      // Center x is 13, the mean of 0, 10 and 30.
+      nodes: [node("mid", 0, 0), node("near", 10, 0), node("far", 30, 0)],
+      edges: [],
+    };
+    const grid = graphGrid(graph);
+    expect(
+      gridCellNodes(graph, grid, { column: 0, row: 0 }).map((n) => n.id),
+    ).toEqual(["near", "mid", "far"]);
+  });
+  it("describes an empty cell with the nearest node along each line", () => {
+    const grid = graphGrid(corners);
+    expect(describeGridCell(corners, grid, { column: 1, row: 0 })).toBe(
+      "Empty. Column 2 of 3, row 1 of 3. c below. tl to the left. tr to the right.",
+    );
   });
 });

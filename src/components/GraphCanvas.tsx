@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import {
   connectionDegrees,
+  graphGrid,
   incidentEdges,
   MAX_COORDINATE,
   type Graph,
@@ -27,6 +28,9 @@ export function GraphCanvas(props: {
   graph: Graph;
   selectedId: string;
   connectingFrom: string | null;
+  gridMode: boolean;
+  /** Empty grid cell under the cursor, in graph coordinates. */
+  gridSpot: { x: number; y: number } | null;
   zoom: number;
   onZoomChange: (zoom: number) => void;
   onSelect: (id: string, focus?: boolean) => void;
@@ -35,6 +39,7 @@ export function GraphCanvas(props: {
   bind: (handle: GraphCanvasHandle) => void;
 }) {
   let viewport!: HTMLDivElement;
+  let gridCursor: HTMLDivElement | undefined;
   const refs = new Map<string, HTMLButtonElement>();
   const touches = new Map<number, TouchPoint>();
   // Once a pinch starts, the remaining finger must not become a selection drag.
@@ -76,13 +81,22 @@ export function GraphCanvas(props: {
       height: Math.max(530, ...props.graph.nodes.map((n) => n.y - minY + 210)),
     };
   });
+  const place = (point: { x: number; y: number }) => ({
+    x: point.x - bounds().minX + 40,
+    y: point.y - bounds().minY + 40,
+  });
+  // Lines run through node centers; nodes are 200 by 62.
+  const gridLines = createMemo(() => {
+    if (!props.gridMode) return { columns: [], rows: [] };
+    const grid = graphGrid(props.graph);
+    return {
+      columns: grid.columns.map((l) => place({ x: l.center, y: 0 }).x + 100),
+      rows: grid.rows.map((l) => place({ x: 0, y: l.center }).y + 31),
+    };
+  });
   const location = (id: string) => {
     const node = props.graph.nodes.find((n) => n.id === id)!;
-    const position = drag()?.id === id ? drag()! : node;
-    return {
-      x: position.x - bounds().minX + 40,
-      y: position.y - bounds().minY + 40,
-    };
+    return place(drag()?.id === id ? drag()! : node);
   };
   function edgePath(edge: GraphEdge) {
     const a = location(edge.source),
@@ -127,7 +141,8 @@ export function GraphCanvas(props: {
   }
   function reveal() {
     if (touches.size || drag()) return;
-    const element = refs.get(props.selectedId);
+    const element =
+      (props.gridSpot && gridCursor) || refs.get(props.selectedId);
     if (!element || !viewport) return;
     const box = viewport.getBoundingClientRect(),
       target = element.getBoundingClientRect();
@@ -411,6 +426,7 @@ export function GraphCanvas(props: {
   });
   createEffect(() => {
     void props.selectedId;
+    void props.gridSpot;
     void props.zoom;
     bounds();
     if (touches.size || drag()) return;
@@ -526,6 +542,14 @@ export function GraphCanvas(props: {
                   <path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke" />
                 </marker>
               </defs>
+              <g class="grid-lines">
+                <For each={gridLines().columns}>
+                  {(x) => <line x1={x} x2={x} y1={0} y2={bounds().height} />}
+                </For>
+                <For each={gridLines().rows}>
+                  {(y) => <line x1={0} x2={bounds().width} y1={y} y2={y} />}
+                </For>
+              </g>
               <For each={props.graph.edges}>
                 {(edge) => (
                   <g
@@ -560,6 +584,19 @@ export function GraphCanvas(props: {
             <For each={props.graph.nodes.map((n) => n.id)}>
               {(id) => <Node id={id} />}
             </For>
+            <Show when={props.gridSpot}>
+              {(spot) => (
+                <div
+                  ref={gridCursor}
+                  class="grid-cursor"
+                  aria-hidden="true"
+                  style={{
+                    left: `${place(spot()).x}px`,
+                    top: `${place(spot()).y}px`,
+                  }}
+                />
+              )}
+            </Show>
           </div>
         </div>
       </Show>

@@ -125,6 +125,135 @@ export function spatialNeighbor(
     ?.node;
 }
 
+/** Grid mode turns node coordinates into columns and rows. Coordinates within
+ * GRID_TOLERANCE of a line's first coordinate share that line, so nearly
+ * aligned nodes form one column or row. Only lines holding a node exist, so
+ * arrows skip empty space but can stop on empty cells where lines cross. */
+export const GRID_TOLERANCE = 40;
+export interface GridLine {
+  min: number;
+  max: number;
+  center: number;
+}
+export interface GridCell {
+  column: number;
+  row: number;
+}
+export interface Grid {
+  columns: GridLine[];
+  rows: GridLine[];
+}
+function gridLines(values: number[]): GridLine[] {
+  const lines: GridLine[] = [];
+  let members: number[] = [];
+  const close = () =>
+    lines.push({
+      min: members[0],
+      max: members.at(-1)!,
+      center: Math.round(members.reduce((a, b) => a + b, 0) / members.length),
+    });
+  for (const value of [...values].sort((a, b) => a - b)) {
+    if (members.length && value - members[0] > GRID_TOLERANCE) {
+      close();
+      members = [];
+    }
+    members.push(value);
+  }
+  if (members.length) close();
+  return lines;
+}
+export function graphGrid(graph: Graph): Grid {
+  return {
+    columns: gridLines(graph.nodes.map((n) => n.x)),
+    rows: gridLines(graph.nodes.map((n) => n.y)),
+  };
+}
+function lineIndex(lines: GridLine[], value: number) {
+  const index = lines.findIndex((l) => value >= l.min && value <= l.max);
+  if (index >= 0) return index;
+  let best = 0;
+  lines.forEach((l, i) => {
+    if (Math.abs(l.center - value) < Math.abs(lines[best].center - value))
+      best = i;
+  });
+  return best;
+}
+export function gridCellAt(
+  grid: Grid,
+  point: { x: number; y: number },
+): GridCell {
+  return {
+    column: lineIndex(grid.columns, point.x),
+    row: lineIndex(grid.rows, point.y),
+  };
+}
+export function gridPoint(grid: Grid, cell: GridCell) {
+  return { x: grid.columns[cell.column].center, y: grid.rows[cell.row].center };
+}
+/** Nodes in a cell, closest to the cell's center first. */
+export function gridCellNodes(
+  graph: Graph,
+  grid: Grid,
+  cell: GridCell,
+): GraphNode[] {
+  const center = gridPoint(grid, cell);
+  return graph.nodes
+    .filter((node) => {
+      const at = gridCellAt(grid, node);
+      return at.column === cell.column && at.row === cell.row;
+    })
+    .sort(
+      (a, b) =>
+        Math.hypot(a.x - center.x, a.y - center.y) -
+        Math.hypot(b.x - center.x, b.y - center.y),
+    );
+}
+export function gridStep(
+  grid: Grid,
+  cell: GridCell,
+  direction: Direction,
+): GridCell | undefined {
+  const next = {
+    column:
+      cell.column + (direction === "right" ? 1 : direction === "left" ? -1 : 0),
+    row: cell.row + (direction === "down" ? 1 : direction === "up" ? -1 : 0),
+  };
+  return next.column >= 0 &&
+    next.column < grid.columns.length &&
+    next.row >= 0 &&
+    next.row < grid.rows.length
+    ? next
+    : undefined;
+}
+/** Names an empty cell's position and the nearest node along its column and
+ * row, so the way back to a node is always spoken. */
+export function describeGridCell(
+  graph: Graph,
+  grid: Grid,
+  cell: GridCell,
+): string {
+  const hints: string[] = [];
+  for (const [direction, words] of [
+    ["up", "above"],
+    ["down", "below"],
+    ["left", "to the left"],
+    ["right", "to the right"],
+  ] as [Direction, string][]) {
+    for (
+      let next = gridStep(grid, cell, direction);
+      next;
+      next = gridStep(grid, next, direction)
+    ) {
+      const found = gridCellNodes(graph, grid, next)[0];
+      if (found) {
+        hints.push(`${found.label} ${words}.`);
+        break;
+      }
+    }
+  }
+  return `Empty. Column ${cell.column + 1} of ${grid.columns.length}, row ${cell.row + 1} of ${grid.rows.length}. ${hints.join(" ")}`.trim();
+}
+
 export function exampleGraph(): EditorState {
   const graph: Graph = {
     nodes: [

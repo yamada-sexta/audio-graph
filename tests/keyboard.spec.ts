@@ -34,7 +34,7 @@ test("starts with instructions and navigates the graph with all four arrows outs
   await page.goto("/");
   const instructions = page.getByRole("region", { name: "Quick instructions" });
   await expect(instructions).toBeFocused();
-  await expect(instructions.getByRole("listitem")).toHaveCount(26);
+  await expect(instructions.getByRole("listitem")).toHaveCount(27);
   await expect(instructions).toContainText(
     "Drag one finger to select nodes continuously",
   );
@@ -343,4 +343,82 @@ test("Ctrl and Command arrows move the selected node and support undo and redo",
     await page.keyboard.press(`${modifier}+ArrowLeft`);
     expect(await position()).toEqual(start);
   }
+});
+
+test("grid mode reaches unaligned nodes through empty cells", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const node = (id: string, x: number, y: number) => ({
+      id,
+      label: id,
+      x,
+      y,
+      voice: 0,
+    });
+    localStorage.setItem(
+      "soundbranch.graph.v2",
+      JSON.stringify({
+        document: {
+          version: 2,
+          graph: {
+            nodes: [
+              node("Top left", 0, 0),
+              node("Top right", 600, 0),
+              node("Center", 300, 200),
+              node("Bottom left", 0, 400),
+              node("Bottom right", 600, 400),
+            ],
+            edges: [],
+          },
+          selectedId: "Top left",
+        },
+      }),
+    );
+  });
+  await page.goto("/");
+  await page.keyboard.press("F6");
+  const status = page.getByRole("status", { name: "Editor status" });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.keyboard.press("g");
+  await expect(status).toHaveText(/Grid mode on/);
+  await expect(page.locator(".grid-lines line")).toHaveCount(6);
+
+  await page.keyboard.press("ArrowRight");
+  await expect(status).toHaveText(
+    "Empty. Column 2 of 3, row 1 of 3. Center below. Top left to the left. Top right to the right.",
+  );
+  await expect(page.locator(".grid-cursor")).toBeVisible();
+  await expect(button("Top left")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(button("Center")).toBeFocused();
+  await expect(page.locator(".grid-cursor")).toHaveCount(0);
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(status).toHaveText(/^Empty\. Column 1 of 3, row 2 of 3\./);
+  await page.keyboard.press("ArrowUp");
+  await expect(button("Top left")).toBeFocused();
+
+  // Out to an empty cell and back to the node that stayed selected and
+  // focused, so the status region names it.
+  await page.keyboard.press("ArrowRight");
+  await expect(status).toHaveText(/^Empty\. Column 2 of 3, row 1 of 3\./);
+  await page.keyboard.press("ArrowLeft");
+  await expect(status).toHaveText(/^Top left\./);
+  await page.keyboard.press("ArrowUp");
+  await expect(status).toHaveText("No row above.");
+
+  // N places a node at an empty cell.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("n");
+  await page.keyboard.type("Top middle");
+  await page.keyboard.press("Enter");
+  await expect(button("Top middle")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(button("Center")).toBeFocused();
+
+  await page.keyboard.press("g");
+  await expect(status).toHaveText("Grid mode off.");
+  await expect(page.locator(".grid-lines line")).toHaveCount(0);
 });

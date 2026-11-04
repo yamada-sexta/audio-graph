@@ -35,6 +35,7 @@ export const designs: { id: VariantId; name: string; guide: string }[] = [
 export interface CueEvent {
   kind:
     | "navigate"
+    | "empty"
     | "boundary"
     | "edit"
     | "orient"
@@ -166,6 +167,13 @@ export function cueFor(variant: VariantId, event: CueEvent): Tone[] {
       tone(523.25, 0, 0.1),
       tone(415.3, 0.12, 0.1),
       tone(311.13, 0.24, 0.18, "triangle"),
+    ];
+  // An empty grid cell is two quiet ticks at the cell's position in every
+  // design, since grid mode is about where the cursor is.
+  if (event.kind === "empty")
+    return [
+      at(frequency, 0, 0.04, "triangle", 0.3),
+      at(frequency, 0.08, 0.04, "triangle", 0.3),
     ];
   if (variant === "pitch") return [at(frequency)];
   if (variant === "rhythm") {
