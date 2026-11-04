@@ -16,6 +16,12 @@ import {
   exampleGraph,
   exportGraph,
   findNode,
+  graphGrid,
+  gridCellAt,
+  gridCellNodes,
+  gridPoint,
+  gridStep,
+  describeGridCell,
   importGraph,
   incidentEdges,
   MAX_LABEL,
@@ -117,6 +123,12 @@ export default function App() {
   );
   const recordingBusy = () => recordingStatus() !== "idle";
   const [zoom, setZoom] = createSignal(1);
+  // Grid mode: arrows move by column and row. An empty cell under the cursor
+  // is a spot; null means the cursor is on the selected node.
+  const [gridMode, setGridMode] = createSignal(false);
+  const [gridSpot, setGridSpot] = createSignal<{ x: number; y: number } | null>(
+    null,
+  );
   let editDialog!: HTMLDialogElement;
   let instructions!: HTMLElement;
   let textInput!: HTMLInputElement, fileInput!: HTMLInputElement;
@@ -143,6 +155,8 @@ export default function App() {
       : [],
   );
   const deleteSplit = () => describeSplit(graph(), deleteSplitGroups(), true);
+  const grid = createMemo(() => graphGrid(graph()));
+  const gridCursor = () => gridCellAt(grid(), gridSpot() ?? selected()!);
   const design = createMemo(() =>
     designs.find((d) => d.id === settings().variant)!,
   );
@@ -271,6 +285,7 @@ export default function App() {
     kind: CueEvent["kind"],
     speech?: string,
     direction?: Direction,
+    at?: { x: number; y: number },
   ) {
     if (!audioOn() || recordingBusy()) return;
     const request = ++soundRequest;
@@ -284,10 +299,11 @@ export default function App() {
       return;
     }
     const node = selected();
+    const point = at ?? node;
     const tones = cueFor(settings().variant, {
       kind,
-      ...(node
-        ? positionSteps(node.x, node.y, graphBounds(graph().nodes))
+      ...(point
+        ? positionSteps(point.x, point.y, graphBounds(graph().nodes))
         : { pitchStep: 4, panStep: 0 }),
       connections: node ? incidentEdges(graph(), node.id).length : 0,
       voice: node?.voice ?? 0,
@@ -340,19 +356,25 @@ export default function App() {
     );
   }
 
-  function selectNode(id: string, focus = true) {
+  function selectNode(id: string, focus = true, speech?: string) {
     // Native dialog close restores its opener before we focus the edited node.
     // That intermediate focus must not overwrite the edit's selection.
     if (modal()) return;
-    const previous = selected();
-    if (id !== state().selectedId) {
+    const spot = gridSpot();
+    const previous = spot ?? selected();
+    setGridSpot(null);
+    // Leaving an empty grid cell for the node that stayed selected: focus never
+    // moved, so the screen reader needs the node named in the status region.
+    if (spot && id === state().selectedId)
+      announce(speech ?? describeNode(graph(), id), false);
+    if (id !== state().selectedId || spot) {
       const next = findNode(graph(), id);
       setHistory((h) => ({ ...h, present: { ...h.present, selectedId: id } }));
       const dx = next.x - (previous?.x ?? next.x),
         dy = next.y - (previous?.y ?? next.y);
       void sound(
         "navigate",
-        undefined,
+        speech,
         Math.abs(dx) > Math.abs(dy)
           ? dx > 0
             ? "right"
@@ -370,6 +392,7 @@ export default function App() {
   }
   function navigate(direction: Direction) {
     if (!selected()) return boundary("The graph is empty.");
+    if (gridMode()) return navigateGrid(direction);
     const target = spatialNeighbor(graph(), selected()!.id, direction);
     if (target) selectNode(target.id);
     else
@@ -377,8 +400,53 @@ export default function App() {
         `No node ${direction === "up" ? "above" : direction === "down" ? "below" : `to the ${direction}`} ${selected()!.label}.`,
       );
   }
+  function navigateGrid(direction: Direction) {
+    const next = gridStep(grid(), gridCursor(), direction);
+    if (!next)
+      return boundary(
+        `No ${direction === "up" || direction === "down" ? "row" : "column"} ${direction === "up" ? "above" : direction === "down" ? "below" : `to the ${direction}`}.`,
+      );
+    const nodes = gridCellNodes(graph(), grid(), next);
+    if (nodes.length > 1) {
+      const note = `${nodes.length} nodes in this cell. Page Down for the next.`;
+      selectNode(
+        nodes[0].id,
+        true,
+        `${describeNode(graph(), nodes[0].id)} ${note}`,
+      );
+      announce(note, false);
+    } else if (nodes.length) selectNode(nodes[0].id);
+    else {
+      const spot = gridPoint(grid(), next);
+      setGridSpot(spot);
+      describeSpot(direction);
+    }
+  }
+  function describeSpot(direction?: Direction) {
+    const text = describeGridCell(graph(), grid(), gridCursor());
+    announce(text, false);
+    void sound("empty", text, direction, gridSpot()!);
+  }
+  function toggleGrid() {
+    setGridMode(!gridMode());
+    setGridSpot(null);
+    announce(
+      gridMode()
+        ? "Grid mode on. Arrows move by column and row, including empty cells."
+        : "Grid mode off.",
+      false,
+    );
+    sound("edit", gridMode() ? "Grid mode on." : "Grid mode off.");
+  }
   function cycleNode(delta: number) {
     if (!graph().nodes.length) return;
+    if (gridMode() && selected() && !gridSpot()) {
+      const here = gridCellNodes(graph(), grid(), gridCursor());
+      if (here.length > 1) {
+        const index = here.findIndex((n) => n.id === state().selectedId);
+        return selectNode(here[(index + delta + here.length) % here.length].id);
+      }
+    }
     const index = graph().nodes.findIndex((n) => n.id === state().selectedId);
     selectNode(
       graph().nodes[
@@ -394,6 +462,7 @@ export default function App() {
   ) {
     try {
       setHistory((h) => commit(h, editGraph(h.present, edit)));
+      setGridSpot(null);
       announce(text, false);
       sound(cue, text);
       setError("");
@@ -412,6 +481,7 @@ export default function App() {
     if (!(action === "undo" ? history().past : history().future).length)
       return boundary(`Nothing to ${action}.`);
     setSourceId(null);
+    setGridSpot(null);
     setHistory(action === "undo" ? undo(history()) : redo(history()));
     const text = `${action === "undo" ? "Undid" : "Redid"} the last change.`;
     announce(text, false);
@@ -452,6 +522,7 @@ export default function App() {
     const source = sourceId(),
       target = selected();
     if (!source || !target) return;
+    if (gridSpot()) return boundary("No node here. Move to a node to connect.");
     if (
       apply(
         {
@@ -471,6 +542,7 @@ export default function App() {
   }
   function describeSelection() {
     if (!selected()) return boundary("Empty graph. Press N to add a node.");
+    if (gridSpot()) return describeSpot();
     const names = links()
       .slice(0, 6)
       .map((e) => describeEdge(graph(), e, selected()!.id));
@@ -543,7 +615,7 @@ export default function App() {
       const node: GraphNode = {
         id: crypto.randomUUID(),
         label: label(),
-        ...newNodePosition(graph(), state().selectedId),
+        ...(gridSpot() ?? newNodePosition(graph(), state().selectedId)),
         voice: graph().nodes.length % 4,
       };
       success = apply(
@@ -692,6 +764,10 @@ export default function App() {
       case "d":
         event.preventDefault();
         if (!event.repeat) removeRecording();
+        break;
+      case "g":
+        event.preventDefault();
+        toggleGrid();
         break;
       case "o":
         event.preventDefault();
@@ -954,6 +1030,11 @@ export default function App() {
           </li>
           <li>
             <kbd>Arrow keys</kbd>: Select the nearest node in that direction.
+          </li>
+          <li>
+            <kbd>G</kbd>: Grid mode. Arrows move by column and row and can stop
+            on empty cells; N adds a node there. Page Up / Page Down switch
+            between nodes sharing a cell.
           </li>
           <li>
             <kbd>Click / tap canvas</kbd>: Select the closest node.
@@ -1228,6 +1309,8 @@ export default function App() {
             graph={graph()}
             selectedId={state().selectedId}
             connectingFrom={sourceId()}
+            gridMode={gridMode()}
+            gridSpot={gridSpot()}
             onSelect={selectNode}
             onMove={moveNode}
             zoom={zoom()}

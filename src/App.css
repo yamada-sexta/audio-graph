@@ -226,6 +226,9 @@ dialog form > label.checkbox-label {
   .graph-node.selected {
     border: 3px solid Highlight;
   }
+  .grid-cursor {
+    border-color: Highlight;
+  }
 }
 
 .graph-viewport {
@@ -322,6 +325,20 @@ dialog form > label.checkbox-label {
 .graph-viewport.dragging-node,
 .graph-viewport.dragging-node .graph-node {
   cursor: grabbing;
+}
+.graph-edges .grid-lines line {
+  stroke: #9fb497;
+  stroke-width: 1;
+  stroke-dasharray: 4 6;
+}
+.grid-cursor {
+  position: absolute;
+  width: 200px;
+  height: 62px;
+  border: 3px dashed #155fc2;
+  border-radius: 6px;
+  background: #155fc214;
+  pointer-events: none;
 }
 .graph-node.link-source {
   border: 3px solid #bb691d;
