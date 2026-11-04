@@ -34,7 +34,7 @@ test("starts with instructions and navigates the graph with all four arrows outs
   await page.goto("/");
   const instructions = page.getByRole("region", { name: "Quick instructions" });
   await expect(instructions).toBeFocused();
-  await expect(instructions.getByRole("listitem")).toHaveCount(27);
+  await expect(instructions.getByRole("listitem")).toHaveCount(28);
   await expect(instructions).toContainText(
     "Drag one finger to select nodes continuously",
   );
@@ -421,4 +421,24 @@ test("grid mode reaches unaligned nodes through empty cells", async ({
   await page.keyboard.press("g");
   await expect(status).toHaveText("Grid mode off.");
   await expect(page.locator(".grid-lines line")).toHaveCount(0);
+});
+
+test("F toggles full screen for the editor", async ({ page }) => {
+  await page.goto("/");
+  await page.keyboard.press("F6");
+  const status = page.getByRole("status", { name: "Editor status" });
+  const toggle = page.getByRole("button", { name: "Full screen" });
+  await page.keyboard.press("f");
+  await expect(status).toHaveText("Full screen on. Press F or Escape to exit.");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => document.fullscreenElement?.tagName)).toBe(
+    "MAIN",
+  );
+  await expect(
+    page.getByRole("button", { name: "Neighborhood gathering", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("f");
+  await expect(status).toHaveText("Full screen off.");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
 });
