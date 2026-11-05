@@ -450,3 +450,34 @@ test("F toggles full screen for the graph area", async ({ page }) => {
   await expect(status).toHaveText("Full screen off.");
   expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
 });
+
+test("the example fills and centres the full-screen graph area", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto("/");
+  await page.keyboard.press("F6");
+  await page.keyboard.press("f");
+  await expect(
+    page.getByRole("button", { name: "Exit full screen" }),
+  ).toBeVisible();
+  await expect(page.locator(".zoom-controls output")).not.toHaveText("100%");
+  const box = await page.evaluate(() => {
+    const view = document
+      .querySelector(".graph-viewport")!
+      .getBoundingClientRect();
+    const nodes = [...document.querySelectorAll(".graph-node")].map((n) =>
+      n.getBoundingClientRect(),
+    );
+    return {
+      left: Math.min(...nodes.map((n) => n.left)) - view.left,
+      right: view.right - Math.max(...nodes.map((n) => n.right)),
+      top: Math.min(...nodes.map((n) => n.top)) - view.top,
+      bottom: view.bottom - Math.max(...nodes.map((n) => n.bottom)),
+      width: view.width,
+    };
+  });
+  expect(Math.abs(box.left - box.right)).toBeLessThan(4);
+  expect(Math.abs(box.top - box.bottom)).toBeLessThan(4);
+  expect(box.width - box.left - box.right).toBeGreaterThan(box.width * 0.7);
+});

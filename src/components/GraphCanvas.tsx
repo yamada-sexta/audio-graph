@@ -23,6 +23,59 @@ export const MIN_GRAPH_ZOOM = 0.5;
 export const MAX_GRAPH_ZOOM = 1.8;
 
 type TouchPoint = { x: number; y: number };
+type Size = { width: number; height: number };
+// Screen pixels kept clear around a graph that is fitted or centred.
+const FIT_MARGIN = 40;
+
+/**
+ * World size and placement. Along an axis where the nodes fit the viewport,
+ * the world shifts by `wanted` (set when the graph was last fitted), clamped
+ * so every node stays on screen. Edits therefore leave the graph in place.
+ */
+function layout(
+  nodes: Graph["nodes"],
+  zoom: number,
+  view: Size,
+  wanted: TouchPoint,
+) {
+  const minX = Math.min(0, ...nodes.map((n) => n.x));
+  const minY = Math.min(0, ...nodes.map((n) => n.y));
+  const xs = nodes.map((n) => n.x - minX + 40);
+  const ys = nodes.map((n) => n.y - minY + 40);
+  // Nodes are 200 by 62.
+  const content = nodes.length
+    ? {
+        left: Math.min(...xs),
+        top: Math.min(...ys),
+        right: Math.max(...xs) + 200,
+        bottom: Math.max(...ys) + 62,
+      }
+    : { left: 0, top: 0, right: 0, bottom: 0 };
+  const shift = (size: number, start: number, end: number, want: number) => {
+    const low = FIT_MARGIN - start * zoom,
+      high = size - FIT_MARGIN - end * zoom;
+    return nodes.length && low <= high
+      ? Math.max(low, Math.min(high, want))
+      : undefined;
+  };
+  const x = shift(view.width, content.left, content.right, wanted.x);
+  const y = shift(view.height, content.top, content.bottom, wanted.y);
+  const width = Math.max(860, ...nodes.map((n) => n.x - minX + 360));
+  const height = Math.max(530, ...nodes.map((n) => n.y - minY + 210));
+  return {
+    minX,
+    minY,
+    width,
+    height,
+    content,
+    offset: { x: x ?? 0, y: y ?? 0 },
+    // A centred axis needs no scrolling, so the surface matches the viewport.
+    surface: {
+      width: x === undefined ? width * zoom : view.width,
+      height: y === undefined ? height * zoom : view.height,
+    },
+  };
+}
 
 export function GraphCanvas(props: {
   graph: Graph;
@@ -33,6 +86,8 @@ export function GraphCanvas(props: {
   gridSpot: { x: number; y: number } | null;
   zoom: number;
   onZoomChange: (zoom: number) => void;
+  /** Changing this zooms and centres the graph to fill the viewport. */
+  fitKey: number;
   onSelect: (id: string, focus?: boolean) => void;
   onMove: (id: string, x: number, y: number) => void;
   onKeyDown: (event: KeyboardEvent) => void;
@@ -47,6 +102,8 @@ export function GraphCanvas(props: {
   let suppressPointerClick = false;
   let revealFrame: number | undefined;
   let gestureVersion = 0;
+  const [view, setView] = createSignal<Size>({ width: 0, height: 0 });
+  const [wanted, setWanted] = createSignal<TouchPoint>({ x: 0, y: 0 });
   const [drag, setDrag] = createSignal<{
     pointerId: number;
     id: string;
@@ -56,7 +113,7 @@ export function GraphCanvas(props: {
     origin: TouchPoint;
     scroll: TouchPoint;
     zoom: number;
-    bounds: { minX: number; minY: number; width: number; height: number };
+    bounds: ReturnType<typeof layout>;
     x: number;
     y: number;
     moved: boolean;
@@ -72,14 +129,7 @@ export function GraphCanvas(props: {
   const bounds = createMemo(() => {
     const moving = drag();
     if (moving) return moving.bounds;
-    const minX = Math.min(0, ...props.graph.nodes.map((n) => n.x));
-    const minY = Math.min(0, ...props.graph.nodes.map((n) => n.y));
-    return {
-      minX,
-      minY,
-      width: Math.max(860, ...props.graph.nodes.map((n) => n.x - minX + 360)),
-      height: Math.max(530, ...props.graph.nodes.map((n) => n.y - minY + 210)),
-    };
+    return layout(props.graph.nodes, props.zoom, view(), wanted());
   });
   const place = (point: { x: number; y: number }) => ({
     x: point.x - bounds().minX + 40,
@@ -216,8 +266,8 @@ export function GraphCanvas(props: {
       distance,
       zoom: props.zoom,
       anchor: {
-        x: (viewport.scrollLeft + midpoint.x) / props.zoom,
-        y: (viewport.scrollTop + midpoint.y) / props.zoom,
+        x: (viewport.scrollLeft + midpoint.x - bounds().offset.x) / props.zoom,
+        y: (viewport.scrollTop + midpoint.y - bounds().offset.y) / props.zoom,
       },
     };
   }
@@ -298,8 +348,9 @@ export function GraphCanvas(props: {
       MAX_GRAPH_ZOOM,
       Math.max(MIN_GRAPH_ZOOM, (pinch.zoom * distance) / pinch.distance),
     );
-    const left = pinch.anchor.x * zoom - midpoint.x;
-    const top = pinch.anchor.y * zoom - midpoint.y;
+    const { offset } = layout(props.graph.nodes, zoom, view(), wanted());
+    const left = pinch.anchor.x * zoom + offset.x - midpoint.x;
+    const top = pinch.anchor.y * zoom + offset.y - midpoint.y;
     const version = gestureVersion;
     props.onZoomChange(zoom);
     // Solid applies the scaled surface dimensions at the end of this event.
@@ -393,9 +444,45 @@ export function GraphCanvas(props: {
     (refs.get(props.selectedId) ?? viewport).focus({ preventScroll: true });
     reveal();
   }
+  function measure() {
+    setView({ width: viewport.clientWidth, height: viewport.clientHeight });
+  }
+  // Zooms in until the nodes fill the viewport (never below 100%) and centres
+  // them.
+  function fit() {
+    if (!props.graph.nodes.length || drag() || touches.size) return;
+    measure();
+    const { content } = layout(props.graph.nodes, 1, view(), wanted());
+    const room = (size: number, length: number) =>
+      (size - 2 * FIT_MARGIN) / length;
+    const zoom = Math.min(
+      MAX_GRAPH_ZOOM,
+      Math.max(
+        1,
+        Math.min(
+          room(view().width, content.right - content.left),
+          room(view().height, content.bottom - content.top),
+        ),
+      ),
+    );
+    setWanted({
+      x: (view().width - (content.left + content.right) * zoom) / 2,
+      y: (view().height - (content.top + content.bottom) * zoom) / 2,
+    });
+    props.onZoomChange(zoom);
+  }
+  createEffect(() => {
+    void props.fitKey;
+    // Wait a frame so a full-screen change has resized the viewport.
+    const frame = requestAnimationFrame(fit);
+    onCleanup(() => cancelAnimationFrame(frame));
+  });
   onMount(() => {
     props.bind({ focus });
-    const observer = new ResizeObserver(reveal);
+    const observer = new ResizeObserver(() => {
+      measure();
+      reveal();
+    });
     observer.observe(viewport);
     const suppressClick = (event: MouseEvent) => {
       // Touch and modifier drags are handled on pointer-down/move. Keyboard
@@ -511,8 +598,8 @@ export function GraphCanvas(props: {
         <div
           class="graph-surface"
           style={{
-            width: `${bounds().width * props.zoom}px`,
-            height: `${bounds().height * props.zoom}px`,
+            width: `${bounds().surface.width}px`,
+            height: `${bounds().surface.height}px`,
           }}
         >
           <div
@@ -520,7 +607,7 @@ export function GraphCanvas(props: {
             style={{
               width: `${bounds().width}px`,
               height: `${bounds().height}px`,
-              transform: `scale(${props.zoom})`,
+              transform: `translate(${bounds().offset.x}px, ${bounds().offset.y}px) scale(${props.zoom})`,
             }}
           >
             <svg
