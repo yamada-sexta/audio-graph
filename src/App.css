@@ -265,6 +265,8 @@ dialog form > label.checkbox-label {
   position: relative;
   min-width: 100%;
   min-height: 100%;
+  /* A centred world can extend past the surface; only its margin is clipped. */
+  overflow: clip;
 }
 .graph-world {
   position: absolute;

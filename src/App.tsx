@@ -123,6 +123,8 @@ export default function App() {
   );
   const recordingBusy = () => recordingStatus() !== "idle";
   const [zoom, setZoom] = createSignal(1);
+  // Bumped when a graph loads or the graph area changes size class.
+  const [fitKey, setFitKey] = createSignal(0);
   // Grid mode: arrows move by column and row. An empty cell under the cursor
   // is a spot; null means the cursor is on the selected node.
   const [gridMode, setGridMode] = createSignal(false);
@@ -640,6 +642,7 @@ export default function App() {
       setHistory((h) =>
         commit(h, type === "new" ? blankGraph() : exampleGraph()),
       );
+      setFitKey((k) => k + 1);
       announce(
         type === "new"
           ? "Empty graph. Press N to add a node."
@@ -916,6 +919,7 @@ export default function App() {
       stopAudio();
       setSourceId(null);
       setHistory((h) => commit(h, imported));
+      setFitKey((k) => k + 1);
       setError("");
       announce("Graph imported. Undo is available.");
       focusGraph();
@@ -997,6 +1001,7 @@ export default function App() {
     window.addEventListener("pagehide", pageHide);
     const fullscreenChange = () => {
       setFullscreen(document.fullscreenElement === stage);
+      setFitKey((k) => k + 1);
       announce(
         fullscreen()
           ? "Full screen on. Press F or Escape to exit."
@@ -1347,6 +1352,7 @@ export default function App() {
               onMove={moveNode}
               zoom={zoom()}
               onZoomChange={setZoom}
+              fitKey={fitKey()}
               onKeyDown={onCanvasKey}
               bind={(value) => (canvas = value)}
             />

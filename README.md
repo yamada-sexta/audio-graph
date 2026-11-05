@@ -19,23 +19,23 @@ Editing commands apply while a node or the empty canvas is focused. Arrow keys a
 
 | Key                                 | Action                                                                                                     |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| ↑ / ↓ / ← / →                       | Select the nearest node in that direction. Up/Down favors the same column; Left/Right favors the same row. |
+| â†‘ / â†“ / â† / â†’                       | Select the nearest node in that direction. Up/Down favors the same column; Left/Right favors the same row. |
 | Page Up / Page Down                 | Previous / next node in the complete node list, including disconnected nodes; wraps at either end.         |
 | Home / End                          | First / last node in that list.                                                                            |
-| N, Insert, Ctrl/⌘ Enter             | Add an independent node.                                                                                   |
+| N, Insert, Ctrl/âŒ˜ Enter             | Add an independent node.                                                                                   |
 | Enter / F2                          | Rename the selected node.                                                                                  |
 | C, then navigation keys, then Enter | Connect the starting node to the selected target. Escape cancels.                                          |
 | L                                   | Open incident connections to review, follow, label, change directionality, or remove an edge.              |
-| Ctrl/⌘ + arrows (or Alt + arrows)    | Move the node 20 pixels without changing its edges. Add Shift for 80 pixels. Reports layout changes.       |
+| Ctrl/âŒ˜ + arrows (or Alt + arrows)    | Move the node 20 pixels without changing its edges. Add Shift for 80 pixels. Reports layout changes.       |
 | R                                   | Hold to record a clip for the selected node; release to save.                                              |
-| P                                   | Play the selected node’s recording.                                                                        |
-| D                                   | Remove the selected node’s recording. Undo restores it.                                                    |
+| P                                   | Play the selected nodeâ€™s recording.                                                                        |
+| D                                   | Remove the selected nodeâ€™s recording. Undo restores it.                                                    |
 | O                                   | Look around: connected nodes by clock direction (12 is up), with a spatial sound sweep.                    |
 | A                                   | Check layout: count overlapping nodes and crossing lines, and name the node with the most problems.        |
 | Delete / Backspace                  | Confirm deletion of this node and its incident edges. Other nodes remain.                                  |
-| Ctrl/⌘ Z / Ctrl/⌘ Shift Z           | Undo / redo.                                                                                               |
+| Ctrl/âŒ˜ Z / Ctrl/âŒ˜ Shift Z           | Undo / redo.                                                                                               |
 | Space                               | Describe the node and its connections; play its orientation cue if audio is enabled.                       |
-| 1–5                                 | Change audio design while retaining graph focus.                                                           |
+| 1â€“5                                 | Change audio design while retaining graph focus.                                                           |
 | Tab / Shift Tab                     | Move through editor controls. Only the selected graph node is in the Tab order.                            |
 | F6                                  | Return focus to the selected graph node from other controls.                                               |
 | Escape                              | Close dialogs or cancel connection mode; otherwise stop audio and return to the graph.                     |
@@ -43,11 +43,11 @@ Editing commands apply while a node or the empty canvas is focused. Arrow keys a
 | V                                   | Enable / disable browser voice outside inputs and dialogs. Audio must also be enabled with F8.            |
 | ?                                   | Focus the opening instructions outside text fields.                                                        |
 
-Clicking or tapping empty canvas space selects the nearest node, including after zooming or scrolling. Arrow navigation follows canvas position independently of connectivity. **L → Go to connected node** follows a specific edge. The full node list remains reachable with Page Up/Down even when no node lies in an arrow direction. Native modal dialogs contain focus and return it to the selected node on closing. Labels, connection counts, directionality and operation results have text equivalents.
+Clicking or tapping empty canvas space selects the nearest node, including after zooming or scrolling. Arrow navigation follows canvas position independently of connectivity. **L â†’ Go to connected node** follows a specific edge. The full node list remains reachable with Page Up/Down even when no node lies in an arrow direction. Native modal dialogs contain focus and return it to the selected node on closing. Labels, connection counts, directionality and operation results have text equivalents.
 
-On the graph canvas, **drag one finger** to continuously select the nearest node, including through empty space. One node stays selected at a time, with navigation audio when enabled. **Pinch with two fingers** to zoom from 50–180%, or move both fingers to pan. Selection pauses during two-finger gestures; lift all fingers before starting another selection drag. Touch gestures outside the canvas retain normal page scrolling and browser zoom.
+On the graph canvas, **drag one finger** to continuously select the nearest node, including through empty space. One node stays selected at a time, with navigation audio when enabled. **Pinch with two fingers** to zoom from 50â€“180%, or move both fingers to pan. Selection pauses during two-finger gestures; lift all fingers before starting another selection drag. Touch gestures outside the canvas retain normal page scrolling and browser zoom. Loading, importing or creating a graph, and entering or leaving full screen, zoom the graph to fill the area (never below 100%) and centre it; later edits leave it in place.
 
-To reposition a node, focus it and press **Ctrl/⌘ + arrows**, or hold **Ctrl/⌘ while dragging the node** with a mouse, pen, or touch. A drag previews the node and its connected edges, then saves one undoable move on release. **Escape** or an interrupted gesture cancels the preview. Adding a second touch cancels the move and switches to pinch/pan. Moving nodes retains their connections and recordings, and saved positions are included in JSON exports.
+To reposition a node, focus it and press **Ctrl/âŒ˜ + arrows**, or hold **Ctrl/âŒ˜ while dragging the node** with a mouse, pen, or touch. A drag previews the node and its connected edges, then saves one undoable move on release. **Escape** or an interrupted gesture cancels the preview. Adding a second touch cancels the move and switches to pinch/pan. Moving nodes retains their connections and recordings, and saved positions are included in JSON exports.
 
 ## Graph data and editing
 
@@ -59,20 +59,20 @@ The model stores independent `nodes` and `edges` arrays. It supports cycles, mul
 
 Select a node, then hold **Hold to record audio** or the **R** key to record. Release the button or key to save the clip; **Escape** discards the take. You can also focus the button and hold Space or Enter. Allow microphone access when prompted, then hold again if you released while permission was pending. Clips stop automatically after 30 seconds. Recording requires HTTPS or localhost and a browser with microphone recording support.
 
-**Play recording** or **P** previews the selected node’s clip. A clip also plays after its navigation cue when selecting or describing the node, so you hear the position first. **Hold to replace recording** replaces the clip after a successful take; **Remove recording** or **D** clears it. Both support undo. Clips are stored locally with the graph and included in JSON exports. Moving to another node while recording keeps the take attached to the starting node. Opening a dialog, undoing, importing, hiding the page, or leaving the window cancels an unfinished take and releases the microphone.
+**Play recording** or **P** previews the selected nodeâ€™s clip. A clip also plays after its navigation cue when selecting or describing the node, so you hear the position first. **Hold to replace recording** replaces the clip after a successful take; **Remove recording** or **D** clears it. Both support undo. Clips are stored locally with the graph and included in JSON exports. Moving to another node while recording keeps the take attached to the starting node. Opening a dialog, undoing, importing, hiding the page, or leaving the window cancels an unfinished take and releases the microphone.
 
 ## Layout and connectivity feedback
 
 Sighted readers notice overlaps, crossing lines and isolated groups at a glance. These features give the same information without sight, and say only what is needed.
 
-- **Moving a node** (Ctrl/⌘ + arrows, Alt + arrows, or Ctrl/⌘ + drag) adds only what changed: `Moved up. Overlaps Music circle.`, `1 fewer crossing.`, `Clear of other nodes.` If nothing changed, a keyboard move says `Moved up.` A rising pair of notes means the layout improved, a falling pair means it got worse, and a buzz means overlap.
+- **Moving a node** (Ctrl/âŒ˜ + arrows, Alt + arrows, or Ctrl/âŒ˜ + drag) adds only what changed: `Moved up. Overlaps Music circle.`, `1 fewer crossing.`, `Clear of other nodes.` If nothing changed, a keyboard move says `Moved up.` A rising pair of notes means the layout improved, a falling pair means it got worse, and a buzz means overlap.
 - **A** gives a one-line layout summary, such as `4 crossings. Most at Accessible spaces.` or `Layout clear.` Crossings are measured as straight lines between node centres, as drawn.
-- **O** lists connected nodes clockwise from 12 o'clock, such as `Music circle at 12, from Community mural at 2.` Directed connections start with `to` or `from` (`to and from` for both ways). With audio on, each connection plays this node (hollow tone) and the connected node (plain tone), each with pitch and stereo pan mapped to its place on the graph, followed by a pause. The order shows direction: this node then the other for outgoing, the other then this node for incoming, this–other–this for both ways, and a fast this–other–this–other for undirected.
+- **O** lists connected nodes clockwise from 12 o'clock, such as `Music circle at 12, from Community mural at 2.` Directed connections start with `to` or `from` (`to and from` for both ways). With audio on, each connection plays this node (hollow tone) and the connected node (plain tone), each with pitch and stereo pan mapped to its place on the graph, followed by a pause. The order shows direction: this node then the other for outgoing, the other then this node for incoming, thisâ€“otherâ€“this for both ways, and a fast thisâ€“otherâ€“thisâ€“other for undirected.
 - **Split warnings.** If deleting a node would split a connected group, the delete dialog says so, for example `Share stories would be cut off.` Removing a connection that splits a group is announced afterwards with a falling three-note motif. Edits that do not split anything are reported as before.
 
 ## Audio designs
 
-Press **F8** or **Enable audio** after each page load. Audio does not start automatically. Moving to a new node plays one cue. Choose a sound design in Audio settings or press **1–5** in the graph.
+Press **F8** or **Enable audio** after each page load. Audio does not start automatically. Moving to a new node plays one cue. Choose a sound design in Audio settings or press **1â€“5** in the graph.
 
 | Design            | Mapping                                                                                                                                                                       |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -84,7 +84,7 @@ Press **F8** or **Enable audio** after each page load. Audio does not start auto
 
 All designs share boundary and edit-confirmation sounds. Web Audio synthesizes the cues; there are no downloaded audio assets. These mappings are research candidates, not validated accessibility findings. See [docs/FEATURES.md](docs/FEATURES.md) for the feature inventory, missing features, and comparison with related work.
 
-- **Volume** starts at 70%. **Cue delay** starts at 150 ms and ranges from 0–1,000 ms.
+- **Volume** starts at 70%. **Cue delay** starts at 150 ms and ranges from 0â€“1,000 ms.
 - **Browser voice** is off by default. Leave it off with a screen reader to avoid duplicate speech. When on, it reads instructions, focused controls, nodes, dialogs and editing results. It uses browser/OS speech and separate system volume; some platform voices may use remote services.
 - Rapid navigation replaces stale playback. Changing settings and hiding the page stop playback. External screen-reader speech cannot be detected or synchronized; adjust delay as needed.
 
@@ -96,7 +96,7 @@ Firefox uses the system's Speech Dispatcher service. The app loads voices before
 
 The graph, selection and audio preferences autosave to local storage under `soundbranch.graph.v2`. Speech and sound cues remain enabled. Undo/redo retains 50 edits in memory and does not survive reloads.
 
-**Export JSON** downloads a portable version 2 graph. **Import JSON** validates the file before replacing the graph; import is undoable and keeps audio preferences. Invalid files leave the graph unchanged. Limits are 200 nodes, 1,000 edges, 160 characters per label, coordinates between −20,000 and 20,000, and 2 MB per imported file.
+**Export JSON** downloads a portable version 2 graph. **Import JSON** validates the file before replacing the graph; import is undoable and keeps audio preferences. Invalid files leave the graph unchanged. Limits are 200 nodes, 1,000 edges, 160 characters per label, coordinates between âˆ’20,000 and 20,000, and 2 MB per imported file.
 
 ```json
 {
