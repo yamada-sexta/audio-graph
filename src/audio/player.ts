@@ -195,7 +195,47 @@ export class AudioPlayer {
   ) {
     this.stop();
     const generation = this.generation;
-    const tones = cue;
+    this.cueThen(cue, settings, preview, () => {
+      if (speech && !preview) this.speakNow(speech, generation);
+    });
+  }
+
+  // The node's cue plays first so its position is heard before the clip.
+  playRecording(
+    dataUrl: string,
+    settings: AudioSettings,
+    leading: Tone[] = [],
+    speech = "",
+  ) {
+    this.stop();
+    const generation = this.generation;
+    this.cueThen(leading, settings, false, () => {
+      const clip = new Audio(dataUrl);
+      this.clip = clip;
+      clip.volume = settings.volume / 100;
+      const finish = () => {
+        if (generation === this.generation && speech)
+          this.speakNow(speech, generation);
+      };
+      const fail = () => {
+        if (generation !== this.generation) return;
+        this.onError("This recording could not play in your browser.");
+        finish();
+      };
+      clip.onended = finish;
+      clip.onerror = fail;
+      void clip.play().catch(fail);
+    });
+  }
+
+  // Plays tones after the cue delay, then runs `next` once they have ended.
+  private cueThen(
+    tones: Tone[],
+    settings: AudioSettings,
+    preview: boolean,
+    next: () => void,
+  ) {
+    const generation = this.generation;
     const wait = tones.length && !preview ? settings.delay : 0;
     this.timer = setTimeout(() => {
       if (generation !== this.generation) return;
@@ -210,40 +250,13 @@ export class AudioPlayer {
           );
         }
       }
-      if (speech && !preview) {
-        this.speechTimer = setTimeout(
-          () => {
-            this.speakNow(speech, generation);
-          },
-          duration + (duration ? 50 : 0),
-        );
-      }
+      this.speechTimer = setTimeout(
+        () => {
+          if (generation === this.generation) next();
+        },
+        duration + (duration ? 50 : 0),
+      );
     }, wait);
-  }
-
-  playRecording(
-    dataUrl: string,
-    settings: AudioSettings,
-    following: Tone[] = [],
-    speech = "",
-  ) {
-    this.stop();
-    const generation = this.generation;
-    const clip = new Audio(dataUrl);
-    this.clip = clip;
-    clip.volume = settings.volume / 100;
-    const finish = () => {
-      if (generation === this.generation)
-        this.playTones(following, settings, speech);
-    };
-    const fail = () => {
-      if (generation !== this.generation) return;
-      this.onError("This recording could not play in your browser.");
-      finish();
-    };
-    clip.onended = finish;
-    clip.onerror = fail;
-    void clip.play().catch(fail);
   }
 
   private render(tones: Tone[]) {

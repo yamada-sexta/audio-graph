@@ -61,6 +61,30 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("playback scheduling", () => {
+  it("plays the position cue before a node recording", async () => {
+    const order: string[] = [];
+    class FakeAudio {
+      volume = 1;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      play() {
+        order.push(`clip after ${started} tones`);
+        return Promise.resolve();
+      }
+      pause() {}
+      removeAttribute() {}
+      load() {}
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const player = new AudioPlayer(vi.fn());
+    await player.enable(25);
+    player.playRecording("data:audio/webm;base64,", defaultSettings, [
+      { frequency: 440, start: 0, duration: 0.1, gain: 0.2, wave: "sine" },
+    ]);
+    expect(order).toEqual([]);
+    vi.runAllTimers();
+    expect(order).toEqual(["clip after 1 tones"]);
+  });
   it("does not play before activation", () => {
     const player = new AudioPlayer(vi.fn());
     player.play(event, defaultSettings);
