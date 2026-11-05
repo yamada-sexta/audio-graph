@@ -130,7 +130,7 @@ export default function App() {
     null,
   );
   let editDialog!: HTMLDialogElement;
-  let editor!: HTMLElement;
+  let stage!: HTMLDivElement;
   const [fullscreen, setFullscreen] = createSignal(false);
   let instructions!: HTMLElement;
   let textInput!: HTMLInputElement, fileInput!: HTMLInputElement;
@@ -878,15 +878,15 @@ export default function App() {
       focusInstructions();
     }
   }
-  // The whole editor goes full screen so the toolbar and status region stay
-  // with the graph; edit dialogs open in the top layer above it.
+  // Only the graph area goes full screen. The status region stays in the
+  // document for announcements, and edit dialogs open in the top layer.
   async function toggleFullscreen() {
     if (!document.fullscreenEnabled)
       return boundary("Full screen is not available in this browser.");
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else {
-        await editor.requestFullscreen();
+        await stage.requestFullscreen();
         focusGraph();
       }
     } catch {
@@ -996,7 +996,7 @@ export default function App() {
     };
     window.addEventListener("pagehide", pageHide);
     const fullscreenChange = () => {
-      setFullscreen(document.fullscreenElement === editor);
+      setFullscreen(document.fullscreenElement === stage);
       announce(
         fullscreen()
           ? "Full screen on. Press F or Escape to exit."
@@ -1152,7 +1152,7 @@ export default function App() {
           Start editing
         </button>
       </section>
-      <main aria-label="Graph editor" ref={editor}>
+      <main aria-label="Graph editor">
         <input
           type="file"
           ref={fileInput}
@@ -1336,19 +1336,30 @@ export default function App() {
               </div>
             </div>
           </Show>
-          <GraphCanvas
-            graph={graph()}
-            selectedId={state().selectedId}
-            connectingFrom={sourceId()}
-            gridMode={gridMode()}
-            gridSpot={gridSpot()}
-            onSelect={selectNode}
-            onMove={moveNode}
-            zoom={zoom()}
-            onZoomChange={setZoom}
-            onKeyDown={onCanvasKey}
-            bind={(value) => (canvas = value)}
-          />
+          <div class="graph-stage" ref={stage}>
+            <GraphCanvas
+              graph={graph()}
+              selectedId={state().selectedId}
+              connectingFrom={sourceId()}
+              gridMode={gridMode()}
+              gridSpot={gridSpot()}
+              onSelect={selectNode}
+              onMove={moveNode}
+              zoom={zoom()}
+              onZoomChange={setZoom}
+              onKeyDown={onCanvasKey}
+              bind={(value) => (canvas = value)}
+            />
+            <Show when={fullscreen()}>
+              <button
+                class="exit-fullscreen"
+                aria-keyshortcuts="f"
+                onClick={() => void toggleFullscreen()}
+              >
+                Exit full screen
+              </button>
+            </Show>
+          </div>
           <div class="graph-footer">
             <span>
               {graph().nodes.length} nodes · {graph().edges.length} connections

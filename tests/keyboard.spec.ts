@@ -423,22 +423,30 @@ test("grid mode reaches unaligned nodes through empty cells", async ({
   await expect(page.locator(".grid-lines line")).toHaveCount(0);
 });
 
-test("F toggles full screen for the editor", async ({ page }) => {
+test("F toggles full screen for the graph area", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("F6");
   const status = page.getByRole("status", { name: "Editor status" });
-  const toggle = page.getByRole("button", { name: "Full screen" });
+  const toggle = page.getByRole("button", { name: "Full screen", exact: true });
   await page.keyboard.press("f");
   await expect(status).toHaveText("Full screen on. Press F or Escape to exit.");
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  expect(await page.evaluate(() => document.fullscreenElement?.tagName)).toBe(
-    "MAIN",
+  expect(await page.evaluate(() => document.fullscreenElement?.className)).toBe(
+    "graph-stage",
   );
+  await expect(
+    page.getByRole("button", { name: "Exit full screen" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Neighborhood gathering", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("f");
   await expect(status).toHaveText("Full screen off.");
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
+  await toggle.click();
+  await expect(status).toHaveText("Full screen on. Press F or Escape to exit.");
+  await page.getByRole("button", { name: "Exit full screen" }).click();
+  await expect(status).toHaveText("Full screen off.");
   expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
 });
