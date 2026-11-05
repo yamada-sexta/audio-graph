@@ -59,7 +59,7 @@ The model stores independent `nodes` and `edges` arrays. It supports cycles, mul
 
 Select a node, then hold **Hold to record audio** or the **R** key to record. Release the button or key to save the clip; **Escape** discards the take. You can also focus the button and hold Space or Enter. Allow microphone access when prompted, then hold again if you released while permission was pending. Clips stop automatically after 30 seconds. Recording requires HTTPS or localhost and a browser with microphone recording support.
 
-**Play recording** or **P** previews the selected node’s clip. A clip also plays before its navigation cue when selecting or describing the node. **Hold to replace recording** replaces the clip after a successful take; **Remove recording** or **D** clears it. Both support undo. Clips are stored locally with the graph and included in JSON exports. Moving to another node while recording keeps the take attached to the starting node. Opening a dialog, undoing, importing, hiding the page, or leaving the window cancels an unfinished take and releases the microphone.
+**Play recording** or **P** previews the selected node’s clip. A clip also plays after its navigation cue when selecting or describing the node, so you hear the position first. **Hold to replace recording** replaces the clip after a successful take; **Remove recording** or **D** clears it. Both support undo. Clips are stored locally with the graph and included in JSON exports. Moving to another node while recording keeps the take attached to the starting node. Opening a dialog, undoing, importing, hiding the page, or leaving the window cancels an unfinished take and releases the microphone.
 
 ## Layout and connectivity feedback
 
