@@ -17,6 +17,9 @@ import {
   neighbors,
   redo,
   spatialNeighbor,
+  treeChildren,
+  treeParent,
+  treeSiblings,
   undo,
   type EditorState,
 } from "./model";
@@ -194,6 +197,48 @@ describe("spatial keyboard navigation", () => {
   it("includes a self-loop once in incident connections", () => {
     const graph = { nodes: [node("a")], edges: [edge("aa", "a", "a")] };
     expect(incidentEdges(graph, "a")).toHaveLength(1);
+  });
+});
+
+describe("tree keyboard navigation", () => {
+  const graph = {
+    nodes: [
+      node("root", 100, 0),
+      node("left", 0, 100),
+      node("right", 200, 100),
+      node("leaf1", -50, 200),
+      node("leaf2", 50, 200),
+    ],
+    edges: [
+      edge("e1", "root", "left"),
+      edge("e2", "root", "right"),
+      edge("e3", "left", "leaf1"),
+      edge("e4", "left", "leaf2"),
+    ],
+  };
+  it("finds the parent via the incoming directed edge", () => {
+    expect(treeParent(graph, "left")?.id).toBe("root");
+    expect(treeParent(graph, "right")?.id).toBe("root");
+    expect(treeParent(graph, "leaf1")?.id).toBe("left");
+    expect(treeParent(graph, "root")).toBeUndefined();
+  });
+  it("orders children left to right by position", () => {
+    expect(treeChildren(graph, "root").map((n) => n.id)).toEqual([
+      "left",
+      "right",
+    ]);
+    expect(treeChildren(graph, "left").map((n) => n.id)).toEqual([
+      "leaf1",
+      "leaf2",
+    ]);
+    expect(treeChildren(graph, "leaf1")).toEqual([]);
+  });
+  it("lists siblings including the node itself, ordered by position", () => {
+    expect(treeSiblings(graph, "leaf1").map((n) => n.id)).toEqual([
+      "leaf1",
+      "leaf2",
+    ]);
+    expect(treeSiblings(graph, "root")).toEqual([]);
   });
 });
 

@@ -9,12 +9,15 @@ import {
 } from "solid-js";
 import {
   blankGraph,
+  clusterExample,
   commit,
   describeEdge,
   describeNode,
   editGraph,
   exampleGraph,
   exportGraph,
+  hierarchyExample,
+  randomExample,
   findNode,
   graphGrid,
   gridCellAt,
@@ -29,6 +32,9 @@ import {
   newNodePosition,
   redo,
   spatialNeighbor,
+  treeChildren,
+  treeParent,
+  treeSiblings,
   undo,
   type Direction,
   type Edit,
@@ -101,6 +107,8 @@ export default function App() {
   const [edgeId, setEdgeId] = createSignal("");
   const [edgeLabel, setEdgeLabel] = createSignal("");
   const [edgeDirected, setEdgeDirected] = createSignal(false);
+  const [pendingExample, setPendingExample] =
+    createSignal<keyof typeof exampleBuilders>("curated");
   let canvas: GraphCanvasHandle | undefined;
   const [recordingStatus, setRecordingStatus] =
     createSignal<RecordingStatus>("idle");
@@ -131,6 +139,9 @@ export default function App() {
   const [gridSpot, setGridSpot] = createSignal<{ x: number; y: number } | null>(
     null,
   );
+  // Tree mode: arrows move by parent/child/sibling, read from directed edges
+  // instead of position. Left/Right stop at the first/last sibling.
+  const [treeMode, setTreeMode] = createSignal(false);
   let editDialog!: HTMLDialogElement;
   let stage!: HTMLDivElement;
   const [fullscreen, setFullscreen] = createSignal(false);
@@ -397,11 +408,36 @@ export default function App() {
   function navigate(direction: Direction) {
     if (!selected()) return boundary("The graph is empty.");
     if (gridMode()) return navigateGrid(direction);
+    if (treeMode()) return navigateTree(direction);
     const target = spatialNeighbor(graph(), selected()!.id, direction);
     if (target) selectNode(target.id);
     else
       boundary(
         `No node ${direction === "up" ? "above" : direction === "down" ? "below" : `to the ${direction}`} ${selected()!.label}.`,
+      );
+  }
+  function navigateTree(direction: Direction) {
+    const id = selected()!.id;
+    if (direction === "up") {
+      const parent = treeParent(graph(), id);
+      return parent
+        ? selectNode(parent.id)
+        : boundary(`${selected()!.label} has no parent.`);
+    }
+    if (direction === "down") {
+      const [first] = treeChildren(graph(), id);
+      return first
+        ? selectNode(first.id)
+        : boundary(`${selected()!.label} has no children.`);
+    }
+    const siblings = treeSiblings(graph(), id);
+    const index = siblings.findIndex((n) => n.id === id);
+    if (index < 0) return boundary(`${selected()!.label} has no siblings.`);
+    const target = siblings[index + (direction === "right" ? 1 : -1)];
+    if (target) selectNode(target.id);
+    else
+      boundary(
+        `${selected()!.label} is the ${direction === "right" ? "last" : "first"} of its siblings.`,
       );
   }
   function navigateGrid(direction: Direction) {
@@ -434,6 +470,7 @@ export default function App() {
   function toggleGrid() {
     setGridMode(!gridMode());
     setGridSpot(null);
+    if (gridMode()) setTreeMode(false);
     announce(
       gridMode()
         ? "Grid mode on. Arrows move by column and row, including empty cells."
@@ -441,6 +478,20 @@ export default function App() {
       false,
     );
     sound("edit", gridMode() ? "Grid mode on." : "Grid mode off.");
+  }
+  function toggleTree() {
+    setTreeMode(!treeMode());
+    if (treeMode()) {
+      setGridMode(false);
+      setGridSpot(null);
+    }
+    announce(
+      treeMode()
+        ? "Tree mode on. Up goes to the parent, down to the first child, left and right move between siblings."
+        : "Tree mode off.",
+      false,
+    );
+    sound("edit", treeMode() ? "Tree mode on." : "Tree mode off.");
   }
   function cycleNode(delta: number) {
     if (!graph().nodes.length) return;
@@ -638,16 +689,13 @@ export default function App() {
         false,
         deleteSplit() ? "split" : "edit",
       );
-    else if (type === "new" || type === "example") {
-      setHistory((h) =>
-        commit(h, type === "new" ? blankGraph() : exampleGraph()),
-      );
+    else if (type === "new") {
+      setHistory((h) => commit(h, blankGraph()));
       setFitKey((k) => k + 1);
-      announce(
-        type === "new"
-          ? "Empty graph. Press N to add a node."
-          : "Example graph loaded.",
-      );
+      announce("Empty graph. Press N to add a node.");
+      success = true;
+    } else if (type === "example") {
+      loadExample(pendingExample());
       success = true;
     } else if (type === "connections" && currentEdge()) {
       success = apply(
@@ -691,6 +739,28 @@ export default function App() {
     updateSettings({ variant: id });
     announce(`${design().name}.`);
   }
+  const exampleBuilders = {
+    curated: exampleGraph,
+    random: randomExample,
+    clusters: clusterExample,
+    hierarchy: hierarchyExample,
+  };
+  const exampleDescriptions: Record<keyof typeof exampleBuilders, string> = {
+    curated: "Example graph",
+    random: "Random example",
+    clusters: "Clustered example",
+    hierarchy: "Stages hierarchy example",
+  };
+  function requestExample(kind: keyof typeof exampleBuilders) {
+    setPendingExample(kind);
+    openModal("example");
+  }
+  function loadExample(kind: keyof typeof exampleBuilders) {
+    setHistory((h) => commit(h, exampleBuilders[kind]()));
+    setFitKey((k) => k + 1);
+    announce(`${exampleDescriptions[kind]} loaded.`);
+    focusGraph();
+  }
   function onCanvasKey(event: KeyboardEvent) {
     if (event.isComposing) return;
     const key = event.key.toLowerCase();
@@ -702,6 +772,13 @@ export default function App() {
     if ((event.ctrlKey || event.metaKey) && key === "enter") {
       event.preventDefault();
       openModal("add");
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && /^[123]$/.test(event.key)) {
+      event.preventDefault();
+      if (event.key === "1") requestExample("random");
+      else if (event.key === "2") requestExample("clusters");
+      else requestExample("hierarchy");
       return;
     }
     const direction = (
@@ -773,6 +850,10 @@ export default function App() {
       case "g":
         event.preventDefault();
         toggleGrid();
+        break;
+      case "t":
+        event.preventDefault();
+        toggleTree();
         break;
       case "o":
         event.preventDefault();
@@ -1068,6 +1149,11 @@ export default function App() {
             <kbd>G</kbd>: Grid mode. Arrows move by column and row and can stop
             on empty cells; N adds a node there. Page Up / Page Down switch
             between nodes sharing a cell.
+          </li>
+          <li>
+            <kbd>T</kbd>: Tree mode. Up goes to the parent, Down to the first
+            child, and Left / Right move between siblings without wrapping, read
+            from directed connections.
           </li>
           <li>
             <kbd>Click / tap canvas</kbd>: Select the closest node.
@@ -1405,7 +1491,7 @@ export default function App() {
         </section>
         <section class="file-actions" aria-label="Graph files">
           <button onClick={() => openModal("new")}>New graph</button>
-          <button onClick={() => openModal("example")}>Example</button>
+          <button onClick={() => requestExample("curated")}>Example</button>
           <button onClick={() => fileInput.click()}>Import JSON</button>
           <button onClick={download}>Export JSON</button>
         </section>
