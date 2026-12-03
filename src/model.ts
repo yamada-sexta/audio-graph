@@ -125,6 +125,27 @@ export function spatialNeighbor(
     ?.node;
 }
 
+/** Tree navigation reads parent/child from directed edges, independent of
+ * node position. A node's parent is the source of its first incoming directed
+ * edge; children are its outgoing directed edges' targets, ordered left to
+ * right by position so sibling order matches what is on screen. Graphs with
+ * cycles or multiple parents still yield a usable, if partial, tree view. */
+export function treeParent(graph: Graph, id: string): GraphNode | undefined {
+  const edge = graph.edges.find((e) => e.directed && e.target === id);
+  return edge ? graph.nodes.find((n) => n.id === edge.source) : undefined;
+}
+export function treeChildren(graph: Graph, id: string): GraphNode[] {
+  return graph.edges
+    .filter((e) => e.directed && e.source === id)
+    .map((e) => graph.nodes.find((n) => n.id === e.target))
+    .filter((n): n is GraphNode => !!n)
+    .sort((a, b) => a.x - b.x || a.id.localeCompare(b.id));
+}
+export function treeSiblings(graph: Graph, id: string): GraphNode[] {
+  const parent = treeParent(graph, id);
+  return parent ? treeChildren(graph, parent.id) : [];
+}
+
 /** Grid mode turns node coordinates into columns and rows. Coordinates within
  * GRID_TOLERANCE of a line's first coordinate share that line, so nearly
  * aligned nodes form one column or row. Only lines holding a node exist, so
@@ -252,6 +273,317 @@ export function describeGridCell(
     }
   }
   return `Empty. Column ${cell.column + 1} of ${grid.columns.length}, row ${cell.row + 1} of ${grid.rows.length}. ${hints.join(" ")}`.trim();
+}
+
+const TOOL_NAMES = [
+  "Blender",
+  "Google Docs",
+  "Consensus",
+  "Claude Code",
+  "Mind maps",
+  "Zotero",
+  "TypeScript",
+  "Instagram",
+  "Figma",
+  "Work Buddy",
+  "Python",
+  "Google Slides",
+  "ChatGPT/Claude",
+  "Unity",
+  "Research papers",
+  "Discord",
+  "GitHub",
+  "Adobe Illustrator",
+  "Gemini",
+  "Microsoft Word",
+  "Rhino",
+  "Lucidchart",
+  "Zoom",
+  "Codex",
+  "Wiki",
+  "Adobe Photoshop",
+  "ChatGPT",
+  "C++",
+  "Notion",
+  "Google Docs/Overleaf",
+  "AI agents",
+  "YouTube",
+  "Git",
+  "draw.io",
+  "Claude",
+  "Other programming languages",
+  "VS Code",
+];
+
+/** Mulberry32: tiny seeded PRNG so the random example is reproducible. */
+function seededRandom(seed: number) {
+  let a = seed;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function slug(label: string, i: number) {
+  return `${label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")}-${i}`;
+}
+
+/** Ctrl+1: the same tool names scattered with scattered, arbitrary links and
+ * no spatial grouping, the "before" state for the clustering examples. */
+export function randomExample(): EditorState {
+  const rand = seededRandom(7);
+  const nodes: GraphNode[] = TOOL_NAMES.map((label, i) => ({
+    id: slug(label, i),
+    label,
+    x: Math.round(80 + rand() * 1400),
+    y: Math.round(80 + rand() * 900),
+    voice: i % 4,
+  }));
+  const edges: GraphEdge[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const linkCount = 1 + Math.floor(rand() * 2);
+    for (let k = 0; k < linkCount; k++) {
+      const j = Math.floor(rand() * nodes.length);
+      if (j === i) continue;
+      edges.push({
+        id: `e${edges.length}`,
+        source: nodes[i].id,
+        target: nodes[j].id,
+        label: "",
+        directed: false,
+      });
+    }
+  }
+  return { graph: { nodes, edges }, selectedId: nodes[0].id };
+}
+
+interface ToolCluster {
+  label: string;
+  tools: string[];
+}
+const TOOL_CLUSTERS: ToolCluster[] = [
+  {
+    label: "AI assistants",
+    tools: [
+      "Claude Code",
+      "Claude",
+      "ChatGPT",
+      "ChatGPT/Claude",
+      "Gemini",
+      "Codex",
+      "AI agents",
+      "Work Buddy",
+    ],
+  },
+  {
+    label: "Design and 3D",
+    tools: [
+      "Figma",
+      "Blender",
+      "Rhino",
+      "Unity",
+      "Adobe Illustrator",
+      "Adobe Photoshop",
+      "draw.io",
+      "Lucidchart",
+    ],
+  },
+  {
+    label: "Docs and writing",
+    tools: [
+      "Google Docs",
+      "Microsoft Word",
+      "Google Docs/Overleaf",
+      "Notion",
+      "Wiki",
+      "Google Slides",
+    ],
+  },
+  {
+    label: "Research",
+    tools: ["Research papers", "Zotero", "Consensus", "Mind maps"],
+  },
+  {
+    label: "Dev tools",
+    tools: [
+      "TypeScript",
+      "Python",
+      "C++",
+      "Other programming languages",
+      "Git",
+      "GitHub",
+      "VS Code",
+    ],
+  },
+  {
+    label: "Comms and sharing",
+    tools: ["Discord", "Zoom", "Instagram", "YouTube"],
+  },
+];
+
+/** Ctrl+2: the same tools grouped into tight spatial clusters by affinity, with
+ * connections only within each cluster, so position and pulse count both carry
+ * the grouping without any extra parent nodes. */
+export function clusterExample(): EditorState {
+  const nodes: GraphNode[] = [];
+  const edges: GraphEdge[] = [];
+  const clusterOrigins = [
+    { x: 160, y: 140 },
+    { x: 760, y: 140 },
+    { x: 1360, y: 140 },
+    { x: 160, y: 620 },
+    { x: 760, y: 620 },
+    { x: 1360, y: 620 },
+  ];
+  TOOL_CLUSTERS.forEach((cluster, ci) => {
+    const origin = clusterOrigins[ci];
+    const ids = cluster.tools.map((label, i) => {
+      const id = slug(label, nodes.length);
+      const column = i % 2,
+        row = Math.floor(i / 2);
+      nodes.push({
+        id,
+        label,
+        x: origin.x + column * 220,
+        y: origin.y + row * 110,
+        voice: ci % 4,
+      });
+      return id;
+    });
+    // A light chain within the cluster: enough links to pulse, no cross-cluster noise.
+    for (let i = 1; i < ids.length; i++)
+      edges.push({
+        id: `e${edges.length}`,
+        source: ids[i - 1],
+        target: ids[i],
+        label: "",
+        directed: false,
+      });
+  });
+  return { graph: { nodes, edges }, selectedId: nodes[0].id };
+}
+
+interface StageGroup {
+  label: string;
+  tools: string[];
+}
+const STAGE_GROUPS: StageGroup[] = [
+  {
+    label: "Pre-ideation",
+    tools: [
+      "Research papers",
+      "Zotero",
+      "Consensus",
+      "Wiki",
+      "YouTube",
+      "Instagram",
+    ],
+  },
+  {
+    label: "Ideation",
+    tools: [
+      "Mind maps",
+      "Notion",
+      "ChatGPT",
+      "Claude",
+      "Gemini",
+      "AI agents",
+      "Google Docs",
+    ],
+  },
+  {
+    label: "Prototyping",
+    tools: [
+      "Figma",
+      "Blender",
+      "Rhino",
+      "Unity",
+      "Adobe Illustrator",
+      "Adobe Photoshop",
+      "draw.io",
+      "Lucidchart",
+      "VS Code",
+      "TypeScript",
+      "Python",
+      "C++",
+      "Other programming languages",
+      "Claude Code",
+      "Codex",
+      "Git",
+      "GitHub",
+      "Work Buddy",
+    ],
+  },
+  {
+    label: "Critique",
+    tools: [
+      "Zoom",
+      "Discord",
+      "Google Slides",
+      "Google Docs/Overleaf",
+      "Microsoft Word",
+      "ChatGPT/Claude",
+    ],
+  },
+];
+
+/** Ctrl+3: a root "Stages" node with one child per project stage, and each
+ * tool as a leaf under the stage where it is typically used, forming a shallow
+ * tree rather than a flat affinity cluster. */
+export function hierarchyExample(): EditorState {
+  const nodes: GraphNode[] = [];
+  const edges: GraphEdge[] = [];
+  const rootId = "stages-root";
+  nodes.push({ id: rootId, label: "Stages", x: 900, y: 40, voice: 0 });
+  const stageOrigins = [
+    { x: 80, y: 220 },
+    { x: 560, y: 220 },
+    { x: 1040, y: 220 },
+    { x: 1620, y: 220 },
+  ];
+  STAGE_GROUPS.forEach((stage, si) => {
+    const origin = stageOrigins[si];
+    const stageId = slug(stage.label, nodes.length);
+    nodes.push({
+      id: stageId,
+      label: stage.label,
+      x: origin.x + 80,
+      y: origin.y,
+      voice: 1,
+    });
+    edges.push({
+      id: `e${edges.length}`,
+      source: rootId,
+      target: stageId,
+      label: "",
+      directed: true,
+    });
+    stage.tools.forEach((label, i) => {
+      const column = i % 2,
+        row = Math.floor(i / 2);
+      const id = slug(label, nodes.length);
+      nodes.push({
+        id,
+        label,
+        x: origin.x + column * 180,
+        y: origin.y + 140 + row * 100,
+        voice: (si + 2) % 4,
+      });
+      edges.push({
+        id: `e${edges.length}`,
+        source: stageId,
+        target: id,
+        label: "",
+        directed: true,
+      });
+    });
+  });
+  return { graph: { nodes, edges }, selectedId: rootId };
 }
 
 export function exampleGraph(): EditorState {
