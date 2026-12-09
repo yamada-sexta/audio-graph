@@ -115,6 +115,16 @@ export function graphBounds(points: { x: number; y: number }[]): Bounds {
     maxY: Math.max(...ys),
   };
 }
+/** A fixed extent around the canvas's usual working area, centered near
+ * where examples and new nodes are placed. Unlike graphBounds(), this does
+ * not change as nodes move, so a position sounds the same place every time
+ * instead of shifting as the graph's own bounding box changes around it. */
+export const ABSOLUTE_BOUNDS: Bounds = {
+  minX: -200,
+  maxX: 1700,
+  minY: -140,
+  maxY: 1100,
+};
 /** Canvas position to pitch and pan steps, normalized to the graph's extent:
  * the top node is step 10, the bottom 0; far left is -4, far right 4. A flat
  * axis (one node, or all in a row or column) sits in the middle. */

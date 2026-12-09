@@ -50,6 +50,7 @@ import {
   splitBy,
 } from "./analysis";
 import {
+  ABSOLUTE_BOUNDS,
   cueFor,
   defaultSettings,
   designs,
@@ -58,6 +59,7 @@ import {
   readSettings,
   sweepTones,
   type AudioSettings,
+  type Bounds,
   type CueEvent,
   type VariantId,
 } from "./audio/designs";
@@ -142,6 +144,10 @@ export default function App() {
   // Tree mode: arrows move by parent/child/sibling, read from directed edges
   // instead of position. Left/Right stop at the first/last sibling.
   const [treeMode, setTreeMode] = createSignal(false);
+  // Normalized move cues scale pitch/pan to the other nodes' extent, which
+  // can shift as the graph changes. Z turns that off, so a moved node's
+  // cue instead sits on a fixed scale and sounds the same place every time.
+  const [normalizeAxes, setNormalizeAxes] = createSignal(true);
   let editDialog!: HTMLDialogElement;
   let stage!: HTMLDivElement;
   const [fullscreen, setFullscreen] = createSignal(false);
@@ -296,6 +302,18 @@ export default function App() {
       });
     return audioStarting;
   }
+  // Bounds for a node's own position: the other nodes' extent when
+  // normalized, so moving a node to a new extreme can't rescale the axis
+  // it's being judged against; a fixed scale otherwise. Navigate, move, and
+  // orient all read the same node's position through this, so the same node
+  // sounds the same place whichever one triggered the cue.
+  function positionBounds(excludeId?: string): Bounds {
+    if (!normalizeAxes()) return ABSOLUTE_BOUNDS;
+    const others = excludeId
+      ? graph().nodes.filter((n) => n.id !== excludeId)
+      : graph().nodes;
+    return others.length ? graphBounds(others) : ABSOLUTE_BOUNDS;
+  }
   async function sound(
     kind: CueEvent["kind"],
     speech?: string,
@@ -315,10 +333,13 @@ export default function App() {
     }
     const node = selected();
     const point = at ?? node;
+    const bounds = at
+      ? graphBounds(graph().nodes)
+      : positionBounds(node?.id);
     const tones = cueFor(settings().variant, {
       kind,
       ...(point
-        ? positionSteps(point.x, point.y, graphBounds(graph().nodes))
+        ? positionSteps(point.x, point.y, bounds)
         : { pitchStep: 4, panStep: 0 }),
       connections: node ? incidentEdges(graph(), node.id).length : 0,
       voice: node?.voice ?? 0,
@@ -493,6 +514,16 @@ export default function App() {
     );
     sound("edit", treeMode() ? "Tree mode on." : "Tree mode off.");
   }
+  function toggleNormalize() {
+    setNormalizeAxes(!normalizeAxes());
+    announce(
+      normalizeAxes()
+        ? "Move cues normalized to the graph's layout."
+        : "Move cues on a fixed scale, not normalized to the graph's layout.",
+      false,
+    );
+    sound("edit", normalizeAxes() ? "Normalized." : "Not normalized.");
+  }
   function cycleNode(delta: number) {
     if (!graph().nodes.length) return;
     if (gridMode() && selected() && !gridSpot()) {
@@ -514,12 +545,13 @@ export default function App() {
     text: string,
     keepDialog = false,
     cue: CueEvent["kind"] = "edit",
+    direction?: Direction,
   ) {
     try {
       setHistory((h) => commit(h, editGraph(h.present, edit)));
       setGridSpot(null);
       announce(text, false);
-      sound(cue, text);
+      sound(cue, text, direction);
       setError("");
       setFormError("");
       if (!keepDialog) focusGraph();
@@ -639,9 +671,16 @@ export default function App() {
         (direction === "right" ? step : direction === "left" ? -step : 0),
       node.y + (direction === "down" ? step : direction === "up" ? -step : 0),
       `Moved ${direction}.`,
+      direction,
     );
   }
-  function moveNode(id: string, x: number, y: number, text?: string) {
+  function moveNode(
+    id: string,
+    x: number,
+    y: number,
+    text?: string,
+    direction?: Direction,
+  ) {
     const node = findNode(graph(), id);
     const edit: Edit = {
       type: "move-node",
@@ -659,7 +698,12 @@ export default function App() {
       edit,
       `${text ?? `Moved ${node.label}.`}${feedback.text ? ` ${feedback.text}` : ""}`,
       false,
-      feedback.trend === "same" ? "edit" : feedback.trend,
+      feedback.trend === "same"
+        ? direction
+          ? "navigate"
+          : "edit"
+        : feedback.trend,
+      direction,
     );
   }
   function submit(event: SubmitEvent) {
@@ -854,6 +898,10 @@ export default function App() {
       case "t":
         event.preventDefault();
         toggleTree();
+        break;
+      case "z":
+        event.preventDefault();
+        toggleNormalize();
         break;
       case "o":
         event.preventDefault();
@@ -1212,6 +1260,10 @@ export default function App() {
           <li>
             <kbd>Ctrl or Command+arrows</kbd> (or Alt+arrows): Move the node;
             Shift moves farther. Hear layout changes.
+          </li>
+          <li>
+            <kbd>Z</kbd>: Toggle whether move cues are normalized to the
+            graph's layout or sit on a fixed scale.
           </li>
           <li>
             <kbd>Delete / Backspace</kbd>: Confirm node deletion.

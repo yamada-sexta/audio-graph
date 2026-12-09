@@ -471,11 +471,68 @@ export function GraphCanvas(props: {
     });
     props.onZoomChange(zoom);
   }
+  // Zooms out, below 100% if needed, so every node stays in view. Used when
+  // a node is added: rather than scrolling to reveal it (which moves every
+  // other node out from under the reader), the whole graph shrinks to fit.
+  // A no-op when everything already fits at the current zoom and offset, so
+  // adding a node that lands in view never nudges the rest of the graph.
+  function fitAll() {
+    if (!props.graph.nodes.length || drag() || touches.size) return;
+    measure();
+    const current = layout(props.graph.nodes, props.zoom, view(), wanted());
+    const inView = (size: number, start: number, end: number, offset: number) =>
+      offset + start * props.zoom >= 0 && offset + end * props.zoom <= size;
+    if (
+      inView(
+        view().width,
+        current.content.left,
+        current.content.right,
+        current.offset.x,
+      ) &&
+      inView(
+        view().height,
+        current.content.top,
+        current.content.bottom,
+        current.offset.y,
+      )
+    )
+      return;
+    const { content } = layout(props.graph.nodes, 1, view(), wanted());
+    const room = (size: number, length: number) =>
+      (size - 2 * FIT_MARGIN) / length;
+    const zoom = Math.max(
+      MIN_GRAPH_ZOOM,
+      Math.min(
+        MAX_GRAPH_ZOOM,
+        Math.min(
+          room(view().width, content.right - content.left),
+          room(view().height, content.bottom - content.top),
+        ),
+      ),
+    );
+    setWanted({
+      x: (view().width - (content.left + content.right) * zoom) / 2,
+      y: (view().height - (content.top + content.bottom) * zoom) / 2,
+    });
+    props.onZoomChange(zoom);
+  }
   createEffect(() => {
     void props.fitKey;
     // Wait a frame so a full-screen change has resized the viewport.
     const frame = requestAnimationFrame(fit);
     onCleanup(() => cancelAnimationFrame(frame));
+  });
+  // When a node is added, prefer shrinking the view over scrolling to it -
+  // scrolling would drag every other node out from under the reader even
+  // though none of them moved.
+  let lastNodeCount = props.graph.nodes.length;
+  createEffect(() => {
+    const count = props.graph.nodes.length;
+    if (count > lastNodeCount) {
+      lastNodeCount = count;
+      const frame = requestAnimationFrame(fitAll);
+      onCleanup(() => cancelAnimationFrame(frame));
+    } else lastNodeCount = count;
   });
   onMount(() => {
     props.bind({ focus });
