@@ -34,7 +34,7 @@ test("starts with instructions and navigates the graph with all four arrows outs
   await page.goto("/");
   const instructions = page.getByRole("region", { name: "Quick instructions" });
   await expect(instructions).toBeFocused();
-  await expect(instructions.getByRole("listitem")).toHaveCount(28);
+  await expect(instructions.getByRole("listitem")).toHaveCount(30);
   await expect(instructions).toContainText(
     "Drag one finger to select nodes continuously",
   );
