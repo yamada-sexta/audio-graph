@@ -13,10 +13,6 @@ pnpm dev
 
 Open http://localhost:3000. Quick instructions receive focus first. Press **F6** or **Start editing** to focus the selected node, **N** to add a node, or **?** to return to the instructions. **New graph** starts empty; **Example** restores the sample. Both are undoable.
 
-### Loading a graph file automatically
-
-Visiting `http://localhost:3000/?graph=<filename>.json` loads that file from the `public/diagrams/` folder automatically on page load, instead of requiring a manual **Import JSON** click. The filename must match `[\w-]+\.json` (letters, digits, underscore, hyphen only; no slashes), so it can only reference a file already placed in `public/diagrams/`, not an arbitrary path. This is meant for sharing a direct link to a specific diagram, such as from a study guide or textbook.
-
 ## Keyboard controls
 
 Editing commands apply while a node or the empty canvas is focused. Arrow keys also select nodes while other buttons or the instructions are focused. Native text fields retain normal typing and undo behavior. With a screen reader, use focus or interaction mode to send these keys to the editor.
@@ -101,6 +97,8 @@ Firefox uses the system's Speech Dispatcher service. The app loads voices before
 The graph, selection and audio preferences autosave to local storage under `soundbranch.graph.v2`. Speech and sound cues remain enabled. Undo/redo retains 50 edits in memory and does not survive reloads.
 
 **Export JSON** downloads a portable version 2 graph. **Import JSON** validates the file before replacing the graph; import is undoable and keeps audio preferences. Invalid files leave the graph unchanged. Limits are 200 nodes, 1,000 edges, 160 characters per label, coordinates between âˆ’20,000 and 20,000, and 2 MB per imported file.
+
+**Copy link** encodes the current graph into the URL's `graph` query parameter and copies the link to the clipboard, with no server-side storage; opening it loads the diagram automatically. Pasting a `graph` value into the URL bar by hand works the same way. Very large graphs may produce a link long enough that some browsers, messaging apps, or proxies reject or truncate it; export to a file and share that instead if a link doesn't work.
 
 ```json
 {

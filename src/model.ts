@@ -864,6 +864,33 @@ export function exportGraph(state: EditorState): string {
   return JSON.stringify({ version: 2, ...state }, null, 2);
 }
 
+/** Packs graph JSON into a URL-safe string for the `graph` query param,
+ * so a diagram can be shared as a single link with no server-side storage. */
+export function encodeGraphParam(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+/** Reverses encodeGraphParam(). Throws if the param isn't valid base64url. */
+export function decodeGraphParam(encoded: string): string {
+  const padded = encoded.replace(/-/g, "+").replace(/_/g, "/");
+  const padding = padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
+  let binary: string;
+  try {
+    binary = atob(padded + padding);
+  } catch {
+    throw new Error("That diagram link is corrupted.");
+  }
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
 export function importGraph(text: string): EditorState {
   if (text.length > MAX_GRAPH_FILE_SIZE)
     throw new Error("Choose a graph file smaller than 2 MB.");

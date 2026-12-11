@@ -11,9 +11,11 @@ import {
   blankGraph,
   clusterExample,
   commit,
+  decodeGraphParam,
   describeEdge,
   describeNode,
   editGraph,
+  encodeGraphParam,
   exampleGraph,
   exportGraph,
   hierarchyExample,
@@ -75,6 +77,9 @@ import "./App.css";
 
 const STORAGE = "soundbranch.graph.v2";
 const LEGACY_STORAGE = "soundbranch.workspace.v1";
+/** Links longer than this risk rejection or truncation by some messaging
+ * apps, proxies, and servers, well below what browsers themselves allow. */
+const SHARE_LINK_WARNING_LENGTH = 2000;
 type Modal = "add" | "rename" | "delete" | "connections" | "new" | "example";
 
 export default function App() {
@@ -1036,6 +1041,24 @@ export default function App() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     announce("Graph exported.");
   }
+  async function copyShareLink() {
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.searchParams.set("graph", encodeGraphParam(exportGraph(state())));
+    const link = url.toString();
+    try {
+      await navigator.clipboard.writeText(link);
+      announce(
+        link.length > SHARE_LINK_WARNING_LENGTH
+          ? "Shareable link copied to the clipboard. It's long enough that some messaging apps or servers may reject or truncate it."
+          : "Shareable link copied to the clipboard.",
+      );
+    } catch {
+      setError(
+        "Couldn't copy the link. Your browser may be blocking clipboard access.",
+      );
+    }
+  }
   async function upload(event: Event) {
     const input = event.target as HTMLInputElement,
       file = input.files?.[0];
@@ -1057,18 +1080,11 @@ export default function App() {
     }
     input.value = "";
   }
-  async function loadGraphFromUrl() {
-    const requested = new URLSearchParams(window.location.search).get(
-      "graph",
-    );
-    if (!requested || !/^[\w-]+\.json$/.test(requested)) return;
+  function loadGraphFromUrl() {
+    const encoded = new URLSearchParams(window.location.search).get("graph");
+    if (!encoded) return;
     try {
-      const response = await fetch(`./diagrams/${requested}`);
-      if (!response.ok) throw new Error("That diagram file wasn't found.");
-      const text = await response.text();
-      if (text.length > MAX_GRAPH_FILE_SIZE)
-        throw new Error("Choose a graph file smaller than 2 MB.");
-      const imported = importGraph(text);
+      const imported = importGraph(decodeGraphParam(encoded));
       recorder.cancel();
       stopAudio();
       setSourceId(null);
@@ -1117,7 +1133,7 @@ export default function App() {
     }
   });
   onMount(() => {
-    void loadGraphFromUrl();
+    loadGraphFromUrl();
     player.prepareSpeech();
     instructions.focus();
     const unlockAudio = () => {
@@ -1571,6 +1587,7 @@ export default function App() {
           <button onClick={() => requestExample("curated")}>Example</button>
           <button onClick={() => fileInput.click()}>Import JSON</button>
           <button onClick={download}>Export JSON</button>
+          <button onClick={() => void copyShareLink()}>Copy link</button>
         </section>
         <p
           class="status-bar"
