@@ -98,6 +98,8 @@ The graph, selection and audio preferences autosave to local storage under `soun
 
 **Export JSON** downloads a portable version 2 graph. **Import JSON** validates the file before replacing the graph; import is undoable and keeps audio preferences. Invalid files leave the graph unchanged. Limits are 200 nodes, 1,000 edges, 160 characters per label, coordinates between âˆ’20,000 and 20,000, and 2 MB per imported file.
 
+**Copy link** encodes the current graph into the URL's `graph` query parameter and copies the link to the clipboard, with no server-side storage; opening it loads the diagram automatically. Pasting a `graph` value into the URL bar by hand works the same way. Very large graphs may produce a link long enough that some browsers, messaging apps, or proxies reject or truncate it; export to a file and share that instead if a link doesn't work.
+
 ```json
 {
   "version": 2,

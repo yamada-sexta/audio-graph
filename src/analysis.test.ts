@@ -114,12 +114,12 @@ describe("clock bearings", () => {
   it("lists connected nodes clockwise from 12", () => {
     const { graph } = exampleGraph();
     expect(describeBearings(bearings(graph, "gathering"))).toBe(
-      "Music circle at 12, from Community mural at 2, Welcome new neighbors at 6, Community table at 9, Share stories at 10.",
+      "Music circle at 12, from Community mural at 2, Inspire, Welcome new neighbors at 6, Community table at 9, Share stories at 10.",
     );
     expect(describeBearings([])).toBe("No connected nodes.");
     expect(
       describeBearings(bearings(graph, "music")).startsWith(
-        "to Community mural at 3",
+        "to Community mural at 3, Collaborate",
       ),
     ).toBe(true);
   });
@@ -132,5 +132,26 @@ describe("clock bearings", () => {
       ],
     };
     expect(describeBearings(bearings(graph, "a"))).toBe("to and from b at 3.");
+  });
+  it("appends non-empty edge labels as the weight", () => {
+    const graph: Graph = {
+      nodes: [node("a", 0, 0), node("b", 300, 0)],
+      edges: [{ ...edge("1", "a", "b"), label: "cost 2", directed: false }],
+    };
+    expect(describeBearings(bearings(graph, "a"))).toBe(
+      "b at 3, cost 2.",
+    );
+  });
+  it("joins multiple parallel edge labels between the same pair", () => {
+    const graph: Graph = {
+      nodes: [node("a", 0, 0), node("b", 300, 0)],
+      edges: [
+        { ...edge("1", "a", "b"), label: "cost 2", directed: false },
+        { ...edge("2", "a", "b"), label: "backup", directed: false },
+      ],
+    };
+    expect(describeBearings(bearings(graph, "a"))).toBe(
+      "b at 3, cost 2, backup.",
+    );
   });
 });

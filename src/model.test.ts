@@ -3,8 +3,10 @@ import {
   blankGraph,
   commit,
   connectionDegrees,
+  decodeGraphParam,
   describeGridCell,
   editGraph,
+  encodeGraphParam,
   exampleGraph,
   exportGraph,
   findNode,
@@ -385,5 +387,36 @@ describe("grid navigation", () => {
     expect(describeGridCell(corners, grid, { column: 1, row: 0 })).toBe(
       "Empty. Column 2 of 3, row 1 of 3. c below. tl to the left. tr to the right.",
     );
+  });
+});
+
+describe("sharing a graph as a link", () => {
+  it("round-trips a graph through encode and decode", () => {
+    const text = exportGraph(threeNodes());
+    expect(decodeGraphParam(encodeGraphParam(text))).toBe(text);
+  });
+  it("round-trips non-ASCII labels", () => {
+    const text = exportGraph(
+      editGraph(threeNodes(), {
+        type: "rename-node",
+        id: "a",
+        label: "café 日本語",
+      }),
+    );
+    expect(decodeGraphParam(encodeGraphParam(text))).toBe(text);
+  });
+  it("produces a URL-safe string with no padding", () => {
+    const encoded = encodeGraphParam(exportGraph(threeNodes()));
+    expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/);
+  });
+  it("rejects a corrupted link", () => {
+    expect(() => decodeGraphParam("not@valid!base64")).toThrow(/corrupted/);
+  });
+  it("loads through importGraph after a round trip", () => {
+    const state = threeNodes();
+    const decoded = decodeGraphParam(
+      encodeGraphParam(exportGraph(state)),
+    );
+    expect(importGraph(decoded)).toEqual(state);
   });
 });
