@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "fsw", "label": "Frontend switches (FSWs)", "x": 100, "y": 60, "voice": 0 },
+      { "id": "rsw", "label": "RSW (rack switch, frontend)", "x": 100, "y": 260, "voice": 0 },
+      { "id": "host1", "label": "Host 1 (AI Rack)", "x": 500, "y": 340, "voice": 1 },
+      { "id": "host2", "label": "Host 2 (AI Rack)", "x": 900, "y": 340, "voice": 1 },
+      { "id": "rtsw", "label": "RTSW (rack-and-tier switch, backend)", "x": 1300, "y": 260, "voice": 2 },
+      { "id": "ctsw", "label": "CTSWs (cluster-tier switches, backend)", "x": 1300, "y": 60, "voice": 2 }
+    ],
+    "edges": [
+      { "id": "e-fsw-rsw", "source": "fsw", "target": "rsw", "label": "frontend, TCP, data ingestion", "directed": false },
+      { "id": "e-rsw-h1", "source": "rsw", "target": "host1", "label": "frontend, 100-200 Gbps, CPU traffic", "directed": false },
+      { "id": "e-rsw-h2", "source": "rsw", "target": "host2", "label": "frontend, 100-200 Gbps, CPU traffic", "directed": false },
+      { "id": "e-h1-rtsw", "source": "host1", "target": "rtsw", "label": "backend, RDMA, 400 Gbps, GPU traffic", "directed": false },
+      { "id": "e-h2-rtsw", "source": "host2", "target": "rtsw", "label": "backend, RDMA, 400 Gbps, GPU traffic", "directed": false },
+      { "id": "e-rtsw-ctsw", "source": "rtsw", "target": "ctsw", "label": "backend, RDMA", "directed": false }
+    ]
+  },
+  "selectedId": "host1"
+}

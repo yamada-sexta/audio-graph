@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "n0", "label": "Node 0 (destination)", "x": 500, "y": 340, "voice": 0 },
+      { "id": "n1", "label": "Node 1. Prefers: direct to 0, then via 3", "x": 500, "y": 100, "voice": 1 },
+      { "id": "n2", "label": "Node 2. Prefers: direct to 0, then via 1", "x": 820, "y": 220, "voice": 2 },
+      { "id": "n4", "label": "Node 4. Prefers: via 2, then via 3 (no direct link to 0)", "x": 820, "y": 460, "voice": 3 },
+      { "id": "n3", "label": "Node 3. Prefers: direct to 0, then via 4", "x": 500, "y": 580, "voice": 0 }
+    ],
+    "edges": [
+      { "id": "e-01", "source": "n0", "target": "n1", "label": "direct link", "directed": false },
+      { "id": "e-02", "source": "n0", "target": "n2", "label": "direct link", "directed": false },
+      { "id": "e-03", "source": "n0", "target": "n3", "label": "direct link", "directed": false },
+      { "id": "e-12", "source": "n1", "target": "n2", "label": "top", "directed": false },
+      { "id": "e-24", "source": "n2", "target": "n4", "label": "right", "directed": false },
+      { "id": "e-43", "source": "n4", "target": "n3", "label": "bottom", "directed": false },
+      { "id": "e-31", "source": "n3", "target": "n1", "label": "left", "directed": false }
+    ]
+  },
+  "selectedId": "n0"
+}

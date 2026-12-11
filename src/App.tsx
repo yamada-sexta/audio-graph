@@ -1057,6 +1057,30 @@ export default function App() {
     }
     input.value = "";
   }
+  async function loadGraphFromUrl() {
+    const requested = new URLSearchParams(window.location.search).get(
+      "graph",
+    );
+    if (!requested || !/^[\w-]+\.json$/.test(requested)) return;
+    try {
+      const response = await fetch(`./diagrams/${requested}`);
+      if (!response.ok) throw new Error("That diagram file wasn't found.");
+      const text = await response.text();
+      if (text.length > MAX_GRAPH_FILE_SIZE)
+        throw new Error("Choose a graph file smaller than 2 MB.");
+      const imported = importGraph(text);
+      recorder.cancel();
+      stopAudio();
+      setSourceId(null);
+      setHistory((h) => commit(h, imported));
+      setFitKey((k) => k + 1);
+      setError("");
+      announce("Diagram loaded. Undo is available.");
+      focusGraph();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   function persist() {
     clearTimeout(saveTimer);
     try {
@@ -1093,6 +1117,7 @@ export default function App() {
     }
   });
   onMount(() => {
+    void loadGraphFromUrl();
     player.prepareSpeech();
     instructions.focus();
     const unlockAudio = () => {

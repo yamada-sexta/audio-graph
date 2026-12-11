@@ -1,0 +1,79 @@
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "spine", "label": "Spine switches (tie all rails together)", "x": 900, "y": 60, "voice": 0 },
+
+      { "id": "leaf0", "label": "Leaf 0 (rail for GPU rank 0)", "x": 100, "y": 260, "voice": 1 },
+      { "id": "leaf1", "label": "Leaf 1 (rail for GPU rank 1)", "x": 300, "y": 260, "voice": 1 },
+      { "id": "leaf2", "label": "Leaf 2 (rail for GPU rank 2)", "x": 500, "y": 260, "voice": 1 },
+      { "id": "leaf3", "label": "Leaf 3 (rail for GPU rank 3)", "x": 700, "y": 260, "voice": 1 },
+      { "id": "leaf4", "label": "Leaf 4 (rail for GPU rank 4)", "x": 900, "y": 260, "voice": 1 },
+      { "id": "leaf5", "label": "Leaf 5 (rail for GPU rank 5)", "x": 1100, "y": 260, "voice": 1 },
+      { "id": "leaf6", "label": "Leaf 6 (rail for GPU rank 6)", "x": 1300, "y": 260, "voice": 1 },
+      { "id": "leaf7", "label": "Leaf 7 (rail for GPU rank 7)", "x": 1500, "y": 260, "voice": 1 },
+
+      { "id": "s1nic0", "label": "Server 1, NIC 0 (paired with GPU 0)", "x": 100, "y": 460, "voice": 2 },
+      { "id": "s1nic1", "label": "Server 1, NIC 1 (paired with GPU 1)", "x": 300, "y": 460, "voice": 2 },
+      { "id": "s1nic2", "label": "Server 1, NIC 2 (paired with GPU 2)", "x": 500, "y": 460, "voice": 2 },
+      { "id": "s1nic3", "label": "Server 1, NIC 3 (paired with GPU 3)", "x": 700, "y": 460, "voice": 2 },
+      { "id": "s1nic4", "label": "Server 1, NIC 4 (paired with GPU 4)", "x": 900, "y": 460, "voice": 2 },
+      { "id": "s1nic5", "label": "Server 1, NIC 5 (paired with GPU 5)", "x": 1100, "y": 460, "voice": 2 },
+      { "id": "s1nic6", "label": "Server 1, NIC 6 (paired with GPU 6)", "x": 1300, "y": 460, "voice": 2 },
+      { "id": "s1nic7", "label": "Server 1, NIC 7 (paired with GPU 7)", "x": 1500, "y": 460, "voice": 2 },
+
+      { "id": "s2nic0", "label": "Server 2, NIC 0 (paired with GPU 0)", "x": 100, "y": 620, "voice": 3 },
+      { "id": "s2nic1", "label": "Server 2, NIC 1 (paired with GPU 1)", "x": 300, "y": 620, "voice": 3 },
+      { "id": "s2nic2", "label": "Server 2, NIC 2 (paired with GPU 2)", "x": 500, "y": 620, "voice": 3 },
+      { "id": "s2nic3", "label": "Server 2, NIC 3 (paired with GPU 3)", "x": 700, "y": 620, "voice": 3 },
+      { "id": "s2nic4", "label": "Server 2, NIC 4 (paired with GPU 4)", "x": 900, "y": 620, "voice": 3 },
+      { "id": "s2nic5", "label": "Server 2, NIC 5 (paired with GPU 5)", "x": 1100, "y": 620, "voice": 3 },
+      { "id": "s2nic6", "label": "Server 2, NIC 6 (paired with GPU 6)", "x": 1300, "y": 620, "voice": 3 },
+      { "id": "s2nic7", "label": "Server 2, NIC 7 (paired with GPU 7)", "x": 1500, "y": 620, "voice": 3 }
+    ],
+    "edges": [
+      { "id": "sp0", "source": "spine", "target": "leaf0", "label": "", "directed": false },
+      { "id": "sp1", "source": "spine", "target": "leaf1", "label": "", "directed": false },
+      { "id": "sp2", "source": "spine", "target": "leaf2", "label": "", "directed": false },
+      { "id": "sp3", "source": "spine", "target": "leaf3", "label": "", "directed": false },
+      { "id": "sp4", "source": "spine", "target": "leaf4", "label": "", "directed": false },
+      { "id": "sp5", "source": "spine", "target": "leaf5", "label": "", "directed": false },
+      { "id": "sp6", "source": "spine", "target": "leaf6", "label": "", "directed": false },
+      { "id": "sp7", "source": "spine", "target": "leaf7", "label": "", "directed": false },
+
+      { "id": "l0s1", "source": "leaf0", "target": "s1nic0", "label": "rail 0", "directed": false },
+      { "id": "l0s2", "source": "leaf0", "target": "s2nic0", "label": "rail 0", "directed": false },
+      { "id": "l1s1", "source": "leaf1", "target": "s1nic1", "label": "rail 1", "directed": false },
+      { "id": "l1s2", "source": "leaf1", "target": "s2nic1", "label": "rail 1", "directed": false },
+      { "id": "l2s1", "source": "leaf2", "target": "s1nic2", "label": "rail 2", "directed": false },
+      { "id": "l2s2", "source": "leaf2", "target": "s2nic2", "label": "rail 2", "directed": false },
+      { "id": "l3s1", "source": "leaf3", "target": "s1nic3", "label": "rail 3", "directed": false },
+      { "id": "l3s2", "source": "leaf3", "target": "s2nic3", "label": "rail 3", "directed": false },
+      { "id": "l4s1", "source": "leaf4", "target": "s1nic4", "label": "rail 4", "directed": false },
+      { "id": "l4s2", "source": "leaf4", "target": "s2nic4", "label": "rail 4", "directed": false },
+      { "id": "l5s1", "source": "leaf5", "target": "s1nic5", "label": "rail 5", "directed": false },
+      { "id": "l5s2", "source": "leaf5", "target": "s2nic5", "label": "rail 5", "directed": false },
+      { "id": "l6s1", "source": "leaf6", "target": "s1nic6", "label": "rail 6", "directed": false },
+      { "id": "l6s2", "source": "leaf6", "target": "s2nic6", "label": "rail 6", "directed": false },
+      { "id": "l7s1", "source": "leaf7", "target": "s1nic7", "label": "rail 7", "directed": false },
+      { "id": "l7s2", "source": "leaf7", "target": "s2nic7", "label": "rail 7", "directed": false },
+
+      { "id": "intra1-01", "source": "s1nic0", "target": "s1nic1", "label": "intra-node fabric", "directed": false },
+      { "id": "intra1-12", "source": "s1nic1", "target": "s1nic2", "label": "intra-node fabric", "directed": false },
+      { "id": "intra1-23", "source": "s1nic2", "target": "s1nic3", "label": "intra-node fabric", "directed": false },
+      { "id": "intra1-34", "source": "s1nic3", "target": "s1nic4", "label": "intra-node fabric", "directed": false },
+      { "id": "intra1-45", "source": "s1nic4", "target": "s1nic5", "label": "intra-node fabric", "directed": false },
+      { "id": "intra1-56", "source": "s1nic5", "target": "s1nic6", "label": "intra-node fabric", "directed": false },
+      { "id": "intra1-67", "source": "s1nic6", "target": "s1nic7", "label": "intra-node fabric", "directed": false },
+
+      { "id": "intra2-01", "source": "s2nic0", "target": "s2nic1", "label": "intra-node fabric", "directed": false },
+      { "id": "intra2-12", "source": "s2nic1", "target": "s2nic2", "label": "intra-node fabric", "directed": false },
+      { "id": "intra2-23", "source": "s2nic2", "target": "s2nic3", "label": "intra-node fabric", "directed": false },
+      { "id": "intra2-34", "source": "s2nic3", "target": "s2nic4", "label": "intra-node fabric", "directed": false },
+      { "id": "intra2-45", "source": "s2nic4", "target": "s2nic5", "label": "intra-node fabric", "directed": false },
+      { "id": "intra2-56", "source": "s2nic5", "target": "s2nic6", "label": "intra-node fabric", "directed": false },
+      { "id": "intra2-67", "source": "s2nic6", "target": "s2nic7", "label": "intra-node fabric", "directed": false }
+    ]
+  },
+  "selectedId": "spine"
+}

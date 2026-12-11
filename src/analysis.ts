@@ -189,6 +189,8 @@ export interface Bearing {
   angle: number;
   hour: number;
   distance: number;
+  /** Non-empty labels of every edge directly between the origin and this node. */
+  edgeLabels: string[];
 }
 /** Connected nodes by clock direction from the given node, clockwise from 12. */
 export function bearings(graph: Graph, id: string): Bearing[] {
@@ -200,12 +202,12 @@ export function bearings(graph: Graph, id: string): Bearing[] {
         dy = n.y - origin.y;
       const angle = (Math.atan2(dx, -dy) + 2 * Math.PI) % (2 * Math.PI);
       const hour = Math.round(angle / (Math.PI / 6)) % 12 || 12;
-      const between = graph.edges.filter(
+      const connecting = graph.edges.filter(
         (e) =>
-          e.directed &&
-          ((e.source === id && e.target === n.id) ||
-            (e.source === n.id && e.target === id)),
+          (e.source === id && e.target === n.id) ||
+          (e.source === n.id && e.target === id),
       );
+      const between = connecting.filter((e) => e.directed);
       const out = between.some((e) => e.source === id),
         incoming = between.some((e) => e.target === id);
       return {
@@ -223,6 +225,7 @@ export function bearings(graph: Graph, id: string): Bearing[] {
         angle,
         hour,
         distance: Math.hypot(dx, dy),
+        edgeLabels: connecting.map((e) => e.label.trim()).filter(Boolean),
       };
     })
     .sort((a, b) => (a.hour % 12) - (b.hour % 12) || a.angle - b.angle);
@@ -231,8 +234,11 @@ export function bearings(graph: Graph, id: string): Bearing[] {
 export function describeBearings(list: Bearing[]): string {
   if (!list.length) return "No connected nodes.";
   const prefix = { out: "to ", in: "from ", both: "to and from ", none: "" };
-  const shown = list
-    .slice(0, 8)
-    .map((b) => `${prefix[b.relation]}${b.label} at ${b.hour}`);
+  const shown = list.slice(0, 8).map((b) => {
+    const weight = b.edgeLabels.length
+      ? `, ${b.edgeLabels.join(", ")}`
+      : "";
+    return `${prefix[b.relation]}${b.label} at ${b.hour}${weight}`;
+  });
   return `${shown.join(", ")}${list.length > 8 ? `, and ${list.length - 8} more` : ""}.`;
 }

@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "A", "label": "A (provider, top)", "x": 600, "y": 100, "voice": 0 },
+      { "id": "B", "label": "B (A's customer)", "x": 300, "y": 340, "voice": 1 },
+      { "id": "C", "label": "C (A's customer)", "x": 900, "y": 340, "voice": 1 },
+      { "id": "D", "label": "D (B's customer)", "x": 300, "y": 580, "voice": 2 },
+      { "id": "E", "label": "E (C's customer)", "x": 900, "y": 580, "voice": 2 }
+    ],
+    "edges": [
+      { "id": "e-ab", "source": "A", "target": "B", "label": "provider to customer", "directed": true },
+      { "id": "e-ac", "source": "A", "target": "C", "label": "provider to customer", "directed": true },
+      { "id": "e-bd", "source": "B", "target": "D", "label": "provider to customer", "directed": true },
+      { "id": "e-ce", "source": "C", "target": "E", "label": "provider to customer", "directed": true },
+      { "id": "e-bc-peer", "source": "B", "target": "C", "label": "optional peering link, saves B and C money", "directed": false }
+    ]
+  },
+  "selectedId": "A"
+}

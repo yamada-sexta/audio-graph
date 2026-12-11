@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "chiplet1", "label": "Chiplet complex 1 (own processor mesh, memory, peripheral)", "x": 200, "y": 60, "voice": 0 },
+      { "id": "chiplet2", "label": "Chiplet complex 2 (own processor mesh, memory, peripheral)", "x": 900, "y": 60, "voice": 0 },
+      { "id": "nic", "label": "NICs", "x": 300, "y": 340, "voice": 1 },
+      { "id": "ssd", "label": "SSDs", "x": 550, "y": 340, "voice": 1 },
+      { "id": "gpu1", "label": "GPU A", "x": 800, "y": 340, "voice": 2 },
+      { "id": "gpu2", "label": "GPU B", "x": 1050, "y": 340, "voice": 2 },
+      { "id": "nvlink", "label": "NVLink switch", "x": 925, "y": 540, "voice": 3 }
+    ],
+    "edges": [
+      { "id": "e-c1-nic", "source": "chiplet1", "target": "nic", "label": "PCIe", "directed": false },
+      { "id": "e-c1-ssd", "source": "chiplet1", "target": "ssd", "label": "PCIe", "directed": false },
+      { "id": "e-c1-gpu1", "source": "chiplet1", "target": "gpu1", "label": "PCIe", "directed": false },
+      { "id": "e-c2-nic", "source": "chiplet2", "target": "nic", "label": "PCIe", "directed": false },
+      { "id": "e-c2-ssd", "source": "chiplet2", "target": "ssd", "label": "PCIe", "directed": false },
+      { "id": "e-c2-gpu2", "source": "chiplet2", "target": "gpu2", "label": "PCIe", "directed": false },
+      { "id": "e-gpu1-nvlink", "source": "gpu1", "target": "nvlink", "label": "NVLink", "directed": false },
+      { "id": "e-gpu2-nvlink", "source": "gpu2", "target": "nvlink", "label": "NVLink", "directed": false }
+    ]
+  },
+  "selectedId": "chiplet1"
+}

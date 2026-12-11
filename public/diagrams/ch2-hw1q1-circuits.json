@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "A", "label": "A", "x": 160, "y": 100, "voice": 0 },
+      { "id": "B", "label": "B", "x": 760, "y": 100, "voice": 0 },
+      { "id": "C", "label": "C", "x": 160, "y": 460, "voice": 1 },
+      { "id": "D", "label": "D", "x": 760, "y": 460, "voice": 1 }
+    ],
+    "edges": [
+      { "id": "e-ac", "source": "A", "target": "C", "label": "5 Mbps", "directed": false },
+      { "id": "e-ad", "source": "A", "target": "D", "label": "4 Mbps", "directed": false },
+      { "id": "e-bc", "source": "B", "target": "C", "label": "4 Mbps", "directed": false },
+      { "id": "e-bd", "source": "B", "target": "D", "label": "6 Mbps", "directed": false },
+      { "id": "e-cd", "source": "C", "target": "D", "label": "1 Mbps", "directed": false }
+    ]
+  },
+  "selectedId": "A"
+}

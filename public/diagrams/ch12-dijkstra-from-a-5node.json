@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "A", "label": "A", "x": 100, "y": 340, "voice": 0 },
+      { "id": "B", "label": "B", "x": 420, "y": 100, "voice": 1 },
+      { "id": "C", "label": "C", "x": 420, "y": 580, "voice": 2 },
+      { "id": "D", "label": "D", "x": 740, "y": 340, "voice": 3 },
+      { "id": "E", "label": "E", "x": 1060, "y": 340, "voice": 0 }
+    ],
+    "edges": [
+      { "id": "e-ab", "source": "A", "target": "B", "label": "cost 2", "directed": false },
+      { "id": "e-ac", "source": "A", "target": "C", "label": "cost 5", "directed": false },
+      { "id": "e-bc", "source": "B", "target": "C", "label": "cost 1", "directed": false },
+      { "id": "e-bd", "source": "B", "target": "D", "label": "cost 4", "directed": false },
+      { "id": "e-cd", "source": "C", "target": "D", "label": "cost 1", "directed": false },
+      { "id": "e-ce", "source": "C", "target": "E", "label": "cost 3", "directed": false },
+      { "id": "e-de", "source": "D", "target": "E", "label": "cost 1", "directed": false }
+    ]
+  },
+  "selectedId": "A"
+}

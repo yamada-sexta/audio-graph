@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "s1", "label": "Switch S1", "x": 200, "y": 100, "voice": 0 },
+      { "id": "s2", "label": "Switch S2", "x": 900, "y": 100, "voice": 0 },
+      { "id": "s3", "label": "Switch S3", "x": 550, "y": 540, "voice": 0 },
+      { "id": "s4", "label": "Switch S4 (interconnects S1, S2, S3)", "x": 550, "y": 300, "voice": 1 },
+      { "id": "host-s1", "label": "Host on S1", "x": 100, "y": 260, "voice": 2 },
+      { "id": "host-s2", "label": "Host on S2", "x": 1000, "y": 260, "voice": 2 },
+      { "id": "g", "label": "G (host on S3)", "x": 700, "y": 680, "voice": 2 }
+    ],
+    "edges": [
+      { "id": "e-s1-host", "source": "s1", "target": "host-s1", "label": "", "directed": false },
+      { "id": "e-s2-host", "source": "s2", "target": "host-s2", "label": "", "directed": false },
+      { "id": "e-s3-g", "source": "s3", "target": "g", "label": "", "directed": false },
+      { "id": "e-s4-s1", "source": "s4", "target": "s1", "label": "", "directed": false },
+      { "id": "e-s4-s2", "source": "s4", "target": "s2", "label": "", "directed": false },
+      { "id": "e-s4-s3", "source": "s4", "target": "s3", "label": "", "directed": false }
+    ]
+  },
+  "selectedId": "s1"
+}

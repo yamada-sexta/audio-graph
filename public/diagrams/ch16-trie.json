@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "root", "label": "*** (root, unmarked)", "x": 700, "y": 60, "voice": 0 },
+      { "id": "0star", "label": "0** (marked, port P1)", "x": 380, "y": 220, "voice": 1 },
+      { "id": "1star", "label": "1** (unmarked)", "x": 1020, "y": 220, "voice": 1 },
+      { "id": "00star", "label": "00* (unmarked)", "x": 220, "y": 380, "voice": 2 },
+      { "id": "01star", "label": "01* (unmarked)", "x": 540, "y": 380, "voice": 2 },
+      { "id": "10star", "label": "10* (unmarked)", "x": 860, "y": 380, "voice": 2 },
+      { "id": "11star", "label": "11* (marked, port P4)", "x": 1180, "y": 380, "voice": 2 },
+      { "id": "100", "label": "100 (marked, port P2)", "x": 780, "y": 540, "voice": 3 },
+      { "id": "101", "label": "101 (marked, port P3)", "x": 940, "y": 540, "voice": 3 }
+    ],
+    "edges": [
+      { "id": "e-root-0", "source": "root", "target": "0star", "label": "bit 0", "directed": true },
+      { "id": "e-root-1", "source": "root", "target": "1star", "label": "bit 1", "directed": true },
+      { "id": "e-0-00", "source": "0star", "target": "00star", "label": "bit 0", "directed": true },
+      { "id": "e-0-01", "source": "0star", "target": "01star", "label": "bit 1", "directed": true },
+      { "id": "e-1-10", "source": "1star", "target": "10star", "label": "bit 0", "directed": true },
+      { "id": "e-1-11", "source": "1star", "target": "11star", "label": "bit 1", "directed": true },
+      { "id": "e-10-100", "source": "10star", "target": "100", "label": "bit 0", "directed": true },
+      { "id": "e-10-101", "source": "10star", "target": "101", "label": "bit 1", "directed": true }
+    ]
+  },
+  "selectedId": "root"
+}

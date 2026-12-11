@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "uiuc", "label": "UIUC (host)", "x": 100, "y": 100, "voice": 0 },
+      { "id": "harvard", "label": "Harvard (host)", "x": 100, "y": 460, "voice": 0 },
+      { "id": "s1", "label": "Switch 1", "x": 420, "y": 280, "voice": 1 },
+      { "id": "s2", "label": "Switch 2", "x": 740, "y": 100, "voice": 1 },
+      { "id": "s3", "label": "Switch 3", "x": 740, "y": 460, "voice": 1 },
+      { "id": "cornell", "label": "Cornell (host)", "x": 1060, "y": 460, "voice": 0 }
+    ],
+    "edges": [
+      { "id": "L1", "source": "uiuc", "target": "s1", "label": "L1", "directed": false },
+      { "id": "L4", "source": "harvard", "target": "s1", "label": "L4", "directed": false },
+      { "id": "L2", "source": "s1", "target": "s2", "label": "L2", "directed": false },
+      { "id": "L3", "source": "s1", "target": "s3", "label": "L3", "directed": false },
+      { "id": "L5", "source": "s2", "target": "s3", "label": "L5", "directed": false },
+      { "id": "L6", "source": "s3", "target": "cornell", "label": "L6", "directed": false }
+    ]
+  },
+  "selectedId": "uiuc"
+}

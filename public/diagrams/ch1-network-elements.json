@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "graph": {
+    "nodes": [
+      { "id": "hostA", "label": "End host A", "x": 100, "y": 100, "voice": 0 },
+      { "id": "hostB", "label": "End host B", "x": 100, "y": 420, "voice": 0 },
+      { "id": "hostC", "label": "End host C", "x": 1020, "y": 100, "voice": 0 },
+      { "id": "hostD", "label": "End host D", "x": 1020, "y": 420, "voice": 0 },
+      { "id": "sw1", "label": "Switch 1", "x": 360, "y": 100, "voice": 1 },
+      { "id": "sw2", "label": "Switch 2", "x": 360, "y": 420, "voice": 1 },
+      { "id": "r1", "label": "Router 1", "x": 620, "y": 160, "voice": 2 },
+      { "id": "r2", "label": "Router 2", "x": 620, "y": 360, "voice": 2 },
+      { "id": "sw3", "label": "Switch 3", "x": 880, "y": 100, "voice": 1 },
+      { "id": "sw4", "label": "Switch 4", "x": 880, "y": 420, "voice": 1 }
+    ],
+    "edges": [
+      { "id": "e1", "source": "hostA", "target": "sw1", "label": "link", "directed": false },
+      { "id": "e2", "source": "hostB", "target": "sw2", "label": "link", "directed": false },
+      { "id": "e3", "source": "sw1", "target": "r1", "label": "link", "directed": false },
+      { "id": "e4", "source": "sw2", "target": "r2", "label": "link", "directed": false },
+      { "id": "e5", "source": "r1", "target": "r2", "label": "link between routers", "directed": false },
+      { "id": "e6", "source": "r1", "target": "sw3", "label": "link", "directed": false },
+      { "id": "e7", "source": "r2", "target": "sw4", "label": "link", "directed": false },
+      { "id": "e8", "source": "sw3", "target": "hostC", "label": "link", "directed": false },
+      { "id": "e9", "source": "sw4", "target": "hostD", "label": "link", "directed": false }
+    ]
+  },
+  "selectedId": "hostA"
+}
